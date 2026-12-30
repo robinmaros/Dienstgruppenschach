@@ -2,6 +2,7 @@
 // Gespeichert wird nur, was jemand gekauft, angelegt, ausgesetzt oder gewettet hat, jeweils unter players/<eigene pid>/taler.
 import { ERFOLGE } from './ehren.js';
 import { erwartung } from './elo.js';
+import { namenKosten } from './namen.js';
 
 export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 } };
 const PAAR_AM_TAG = 3, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
@@ -158,6 +159,7 @@ export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass
   for (const k of hat) if (ERFOLGE[k]) ein.erfolge += LOHN.erfolg[ERFOLGE[k][2]];
   let aus = pass?.aus || 0; const t = players[p]?.taler;
   for (const x of gaben(players)) { if (x.von === p) aus += x.n; if (x.an === p && !x.ware) ein.geschenke += x.n; }
+  aus += namenKosten(t);
   for (const k of Object.keys(t?.kauf || {})) aus += preisVon(k);
   for (const z of Object.values(t?.zurueck || {})) if (z?.w?.startsWith('gold-')) aus += preisVon(z.w) - zurueckWert(z.w);
   for (const k of kopfgelder(players, W, jetzt)) { if (k.von === p && k.stand !== 'verfallen') aus += k.n; if (k.wer === p) { ein.kopf += k.n; partie[k.partie] = (partie[k.partie] || 0) + k.n; } }

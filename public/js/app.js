@@ -11,6 +11,7 @@ import * as Mo from './modi.js';
 import * as Ta from './taler.js';
 import * as Ps from './pass.js';
 import { saisonBild } from './saisonbilder.js';
+import { pidZu, sauber, namenFehler, naechsterPreis, hiess } from './namen.js';
 import * as Ne from './neues.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
@@ -68,7 +69,6 @@ const aktive = () => Object.keys(S.players).filter(p => !S.players[p].off).sort(
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const zeitText = (tc, inc) => tc ? `${tc / 6e4} min${inc ? ` + ${inc / 1e3} s` : ''}` : 'ohne Uhr';
 const vorz = d => d > 0 ? '+' + d : d < 0 ? '−' + -d : '±0';
-const pidAus = n => n.trim().toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 function wann(t) {
   const d = (store.now() - t) / 6e4;
   if (d < 1) return 'gerade eben';
@@ -521,6 +521,16 @@ const akt = {
       <p>Kostet ${taler(Ps.GOLDPREIS)}, ${fehlt > 0 ? `dir fehlen noch ${taler(fehlt)}.` : `du hast ${taler(konto().stand)}.`} Gilt nur für diese Saison.</p>${fehlt > 0 ? '<button type="button" class="b voll breit" data-a="zu">Alles klar</button>' : '<button type="button" class="b voll breit" id="gkauf">Goldspur kaufen</button>'}</div>`);
     if (fehlt <= 0) $('#gkauf').onclick = async () => { dlg.close(); if (konto().stand < Ps.GOLDPREIS || passVon(ich).jetzt.gold || Eh.monat(store.now()) !== m) return; if (await tu({ [`players/${ich}/taler/pass/${m}`]: store.TS }, sofort.length ? '' : 'Die Goldspur gehört dir.') && sofort.length) feiere(() => stufenFenster('Goldspur!', sofort), 300); };
   },
+  name() {
+    const preis = naechsterPreis(S.players[ich]?.taler), fehlt = preis - konto().stand; if (fehlt > 0) return toast(`Noch ein neuer Name kostet ${preis} Taler. Dir fehlen noch ${fehlt}.`);
+    zeigeDlg(`<form><h2>Name ändern</h2><p>${preis ? `Kostet ${taler(preis)}, du hast ${taler(konto().stand)}.` : 'Die erste Änderung ist kostenlos, jede weitere kostet 100 Taler.'}</p><label class="feld">Neuer Name<input name="n" required maxlength="24" autocomplete="off" value="${nm(ich)}"></label><p class="fehler" role="alert"></p>
+      <p class="klein">Partien, Elo und Taler bleiben. Du meldest dich danach mit dem neuen Namen und deiner alten PIN an. 30 Tage lang steht in deinem Profil, wie du vorher hießt.</p><button class="b voll breit">${preis ? `Für ${preis} Taler ändern` : 'Kostenlos ändern'}</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const n = sauber(new FormData(e.target).get('n')), f = namenFehler(S.players, ich, n); if (f) return void (dlg.querySelector('.fehler').textContent = f);
+      dlg.close(); const p = naechsterPreis(S.players[ich]?.taler); if (p !== preis || p > konto().stand) return toast('Dein Stand hat sich geändert. Bitte noch einmal versuchen.');
+      if (await tu({ [`players/${ich}/name`]: n, [`players/${ich}/taler/name/${neueId()}`]: { von: name(ich), auf: n, ts: store.TS } }, `Du heißt jetzt ${n}.`)) merke.set('name', n);
+    };
+  },
   zugja() { const v = vorschlag; vorschlag = null; if (v && v.id === offen && v.n === hole(offen)?.n) ziehe([v.z], true); },
   zugnein() { vorschlag = null; spielBild(); },
   fragen() {
@@ -924,9 +934,9 @@ function vSpieler(p) {
   const s = W.stats[p], l = verlauf(p);
   const bil = p !== ich && bilanzText(p), t = titel()[p] || [], { hat, stand } = meinStand(p);
   const admin = S.admin === ich;
-  return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
+  return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}${hiess(S.players[p].taler, store.now()) ? `<p>Hieß vorher ${esc(hiess(S.players[p].taler, store.now()))}</p>` : ''}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
@@ -1178,15 +1188,15 @@ async function login(fehler) {
   huelle(`<form id="f"><label class="feld">Dein Name<input id="name" name="name" required maxlength="24" autocomplete="off" list="namen" value="${esc(merke.get('name') || '')}"></label>${liste.length ? `<div class="namen">${liste.map(([, p]) => `<button type="button">${esc(p.name)}</button>`).join('')}</div>` : ''}
     <label class="feld"><span id="pinl">PIN</span><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="off" title="4 bis 8 Ziffern"></label><p class="fehler" role="alert">${esc(fehler || '')}</p><button class="b voll breit">Anmelden</button></form>`);
   const pruef = () => {
-    pid = pidAus($('#name').value); const da = players[pid];
+    pid = pidZu(players, $('#name').value); const da = players[pid];
     $('#pinl').textContent = store.demo ? 'PIN (in der Demo beliebig, z. B. 1234)' : !pid ? 'PIN' : da ? 'Deine PIN' : 'Neue PIN ausdenken (4 bis 8 Ziffern)';
-    document.querySelectorAll('.namen button').forEach(b => b.classList.toggle('an', pidAus(b.textContent) === pid));
+    document.querySelectorAll('.namen button').forEach(b => b.classList.toggle('an', pidZu(players, b.textContent) === pid));
   };
   $('#name').oninput = pruef; pruef();
   app.querySelectorAll('.namen button').forEach(b => b.onclick = () => { $('#name').value = b.textContent; pruef(); $('#pin').focus(); });
   $('#f').onsubmit = async e => {
     e.preventDefault(); pruef(); if (!pid) return void ($('.fehler').textContent = 'Bitte einen Namen mit Buchstaben eingeben.');
-    const n = $('#name').value.trim(), pin = $('#pin').value;
+    const n = players[pid]?.name ?? sauber($('#name').value), pin = $('#pin').value;
     try {
       // Erst mit bestehender PIN versuchen; gibt es noch keine, wird sie angelegt
       try { await store.anmelden(pid, n, pin, false); } catch (x) { if (!/permission/i.test(x.message)) throw x; await store.anmelden(pid, n, pin, true); }

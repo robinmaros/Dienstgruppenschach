@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "npx --yes http-server public -p 8080 -c-1",
-    "test": "node --test test/elo.test.js test/engine.test.js test/ehren.test.js test/push.test.js test/tour.test.js test/modi.test.js test/taler.test.js test/pass.test.js test/neues.test.js",
+    "test": "node --test test/elo.test.js test/engine.test.js test/ehren.test.js test/push.test.js test/tour.test.js test/modi.test.js test/taler.test.js test/pass.test.js test/namen.test.js test/neues.test.js",
     "test:rules": "firebase emulators:exec --only auth,database --project demo-schach \"node --test --test-force-exit test/rules.test.js\"",
     "build:rules": "node tools/rules.js",
     "build:vendor": "node tools/vendor.js",
