@@ -581,7 +581,7 @@ const akt = {
     zeigeDlg(`<form><h2>Welche Reaktionen willst du sehen?</h2><fieldset>${wahl('r', [['', 'Alle'], ['zu', 'Nur vom Gegner'], ['alle', 'Keine']], ruhe(ich))}</fieldset><p class="klein">Das gilt auch für Hinweise aus dem Chat der Partie. Gilt für alle deine Partien, bis du es wieder änderst.</p><button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/ruhe`]: r || null }, { zu: 'Reaktionen von Zuschauern sind aus.', alle: 'Alle Reaktionen sind aus.' }[r] || 'Du siehst wieder alle Reaktionen.'); };
   },
-  analyse() { analyseStart(offen); },
+  analyse() { analyseStart(offen); const el = $('#spiel'); if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY, behavior: Fx.stufe() === 'aus' ? 'auto' : 'smooth' }); },
   async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; if (meinGeraet()) { await Pu.abmelden().catch(() => {}); await store.update({ [`players/${ich}/geraete/${geraetId()}`]: null }).catch(() => {}); } abos.forEach(f => f()); abos = []; const p = ich; if (schautGerade) await store.update({ [`players/${p}/schaut`]: null }).catch(() => {}); schautGerade = null; ich = null; gemeldet = null; reaktDa = null; chatDa = null; await store.abmelden(p).catch(() => {}); login(); },
 };
 function stilSetze(x) {
@@ -883,16 +883,18 @@ function analyseStart(id) {
 }
 const zugNr = i => `${(i >> 1) + 1}${i % 2 ? '…' : '.'}`;
 function analyseBild(g) {
-  const el = $('#analyse'), a = g.status === 'done' && analysen.get(aKey(g)); if (!el) return;
+  const el = $('#analyse'), a = g.status === 'done' && analysen.get(aKey(g)); if (!el) return; $('#spiel').classList.toggle('pruefen', !!a);
   if (!a) return void (el.innerHTML = '');
   if (!a.fertig) return void (el.innerHTML = `<p>Der Bot prüft jeden Zug …</p><progress max="${a.n + 1}" value="${a.werte.length}"></progress>`);
   const { fehler, entscheidend: x, kurve: k } = a.fertig, i = ply ?? a.n, wer_ = f => nm(g[f]), zahl = (f, art) => fehler.filter(y => y.f === f && y.art === art).length;
   const jetzt = fehler.find(y => y.zug === i), pkt = k.map((v, j) => `${(j / a.n * 300).toFixed(1)},${(60 - v * 60).toFixed(1)}`).join(' ');
   const karte = (y, titel) => `<div class="fehlerkarte"><b>${titel}</b><p>${wer_(y.f)} spielte <span class="schlecht">${zugNr(y.zug)} ${esc(y.san)}</span>. Besser war <span class="gut">${esc(y.sanBesser)}</span>.</p><p class="klein">Vorher: ${inWorten(y.vorher)}. Danach: ${inWorten(y.nachher)}.</p></div>`;
-  el.innerHTML = `<h2>Analyse</h2>${jetzt ? karte(jetzt, jetzt === x ? 'Der entscheidende Fehler' : jetzt.art === 'Ungenau' ? 'Ungenauer Zug' : jetzt.art) : x ? `<button class="b breit" data-a="ply" data-v="${x.zug}">Entscheidenden Fehler zeigen</button>` : `<p>${g.res === '1/2-1/2' ? 'Ausgeglichene Partie, niemand hat grob gepatzt.' : 'Kein grober Fehler. Die Partie ist langsam gekippt.'}</p>`}
+  const war = el.querySelector('.chips')?.scrollLeft || 0;
+  el.innerHTML = `${fehler.length ? `<div class="chips">${fehler.map(y => `<button data-a="ply" data-v="${y.zug}" aria-pressed="${y.zug === i}" title="${y.art}">${zugNr(y.zug)} ${esc(y.san)}${y.zeichen}</button>`).join('')}</div>` : ''}
+    <div class="hinweis" aria-live="polite">${jetzt ? karte(jetzt, jetzt === x ? 'Der entscheidende Fehler' : jetzt.art === 'Ungenau' ? 'Ungenauer Zug' : jetzt.art) : x ? `<button class="b breit" data-a="ply" data-v="${x.zug}">Entscheidenden Fehler zeigen</button>` : `<p>${g.res === '1/2-1/2' ? 'Ausgeglichene Partie, niemand hat grob gepatzt.' : 'Kein grober Fehler. Die Partie ist langsam gekippt.'}</p>`}</div>
     <svg class="lage" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Verlauf der Gewinnaussichten, oben Weiß im Vorteil"><rect width="300" height="60" class="s"/><polygon class="w" points="0,60 ${pkt} 300,60"/><line x1="0" x2="300" y1="30" y2="30"/><line class="hier" x1="${i / a.n * 300}" x2="${i / a.n * 300}" y1="0" y2="60"/></svg>
-    ${fehler.length ? `<div class="chips">${fehler.map(y => `<button data-a="ply" data-v="${y.zug}" aria-pressed="${y.zug === i}" title="${y.art}">${zugNr(y.zug)} ${esc(y.san)}${y.zeichen}</button>`).join('')}</div>` : ''}
     <p class="klein">${['w', 'b'].map(f => `${wer_(f)}: ${zahl(f, 'Patzer')} Patzer, ${zahl(f, 'Fehler')} Fehler, ${zahl(f, 'Ungenau')} ungenau`).join('<br>')}</p>`;
+  const cs = el.querySelector('.chips'), ca = cs?.querySelector('[aria-pressed=true]'); if (cs) cs.scrollLeft = ca ? ca.offsetLeft - (cs.clientWidth - ca.offsetWidth) / 2 : war;
   const lage = el.querySelector('.lage'); lage.onclick = e => { const r = lage.getBoundingClientRect(); akt.ply(Math.round((e.clientX - r.x) / r.width * a.n)); };
 }
 
@@ -1246,7 +1248,7 @@ function vSpiel(id) {
   const g = hole(id);
   if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
   if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${aufstieg(id) ? `<p><b>${aufstieg(id)}</b></p>` : ''}${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
-  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="zuschauer"></div><div id="wetten"></div><div id="reakt"></div><div class="reihe links" id="knoepfe"></div>${g.kind === 'online' ? `<section id="pchat"><h3>Chat zur Partie</h3><ul class="verlauf"></ul>${chatFeld(id, 'Nachricht schreiben')}<p class="klein">Hier dürfen alle mitschreiben und mitlesen. Bitte keine Züge verraten.</p></section>` : ''}<div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
+  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="zuschauer"></div><div id="wetten"></div><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div>${g.kind === 'online' ? `<section id="pchat"><h3>Chat zur Partie</h3><ul class="verlauf"></ul>${chatFeld(id, 'Nachricht schreiben')}<p class="klein">Hier dürfen alle mitschreiben und mitlesen. Bitte keine Züge verraten.</p></section>` : ''}</aside></main>`;
 }
 
 function vDesign() {
