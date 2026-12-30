@@ -1,5 +1,6 @@
 // Designs: jeder wählt für sich ein Komplett-Design und kann Brett, Figuren und Hintergrund einzeln tauschen.
 import { SAETZE, symbole } from './figuren.js';
+import * as Fx from './effekte.js';
 
 const FARBEN = { gruen: ['Grün', 155, 48], blau: ['Blau', 214, 58], tuerkis: ['Türkis', 188, 62, 25], violett: ['Violett', 266, 40], rosa: ['Rosa', 332, 52, 39], rot: ['Rot', 354, 62, 31], orange: ['Orange', 22, 76, 33], grau: ['Grau', 215, 7] };
 const hsl = (h, s, l) => `hsl(${h} ${Math.round(s)}% ${l}%)`;
@@ -17,9 +18,11 @@ export const BRETTER = {
   glas: { name: 'Glas', h: '#c3dfec', d: '#4d8bb0', mh: '#c3dfec', md: '#4d8bb0', rand: '#16405c', glanz: true },
   holo: { name: 'Hologramm', h: '#b4cbe8', d: '#4e74aa', mh: '#b4cbe8', md: '#4e74aa', rand: '#3fa9ff', netz: true },
   sakura: { name: 'Kirschblüte', h: '#fff4f1', d: '#f0a3ba', mh: '#fff4f1', md: '#f0a3ba', rand: '#b8527c' },
+  wiese: { name: 'Waldwiese', h: '#f7f0cf', d: '#83b066', mh: '#f7f0cf', md: '#83b066', rand: '#5f4427' },
+  mond: { name: 'Mondnacht', h: '#efe6da', d: '#6b75a8', mh: '#efe6da', md: '#6b75a8', rand: '#1a1022' },
 };
 export const GRUENDE = { keiner: { name: 'Schlicht' }, holz: { name: 'Holz', b: 'holz.jpg', o: .66 }, marmor: { name: 'Marmor', b: 'marmor.jpg', o: .5 }, metall: { name: 'Stahl', b: 'metall.jpg', o: .72 }, stein: { name: 'Burgstein', b: 'stein.jpg', o: .66 }, pergament: { name: 'Pergament', b: 'pergament.jpg', o: .5 },
-  zauber: { name: 'Nachtschloss', b: 'zauber.svg', o: .3 }, gefaehrten: { name: 'Weites Land', b: 'gefaehrten.svg', o: .36 }, galaxis: { name: 'Weltraum', b: 'galaxis.svg', o: .22 }, anime: { name: 'Kirschblüten', b: 'anime.svg', o: .34 } };
+  zauber: { name: 'Nachtschloss', b: 'zauber.svg', o: .3 }, gefaehrten: { name: 'Weites Land', b: 'gefaehrten.svg', o: .36 }, galaxis: { name: 'Weltraum', b: 'galaxis.svg', o: .22 }, wald: { name: 'Sommerwald', b: 'wald.svg', o: .16 }, klinge: { name: 'Blutmond', b: 'klinge.svg', o: .2 }, anime: { name: 'Kirschblüten', b: 'anime.svg', o: .34 } };
 const fest = (name, art, brett, satz, grund, farben, schrift) => ({ name, art, brett, satz, grund, farben, schrift });
 export const DESIGNS = {
   ...Object.fromEntries(Object.entries(FARBEN).map(([k, [n]]) => [k, fest(n, 'farbe', k, 'klassisch', 'keiner')])),
@@ -30,7 +33,9 @@ export const DESIGNS = {
   zauber: fest('Zauberschule', 'welt', 'stein', 'zauber', 'zauber', { bg: '#120e29', fl: '#221a42', ink: '#fbf2dc', leise: '#c5b7d8', linie: '#43366c', gr: '#6e1f30', gr2: '#8c2e40', link: '#f1c75c', auf: 'transparent', rot: '#c9371f', dunkel: true }, 'Cinzel'),
   gefaehrten: fest('Gefährten', 'welt', 'pergament', 'gefaehrten', 'gefaehrten', { bg: '#1b2016', fl: '#2c3222', ink: '#f8eed3', leise: '#cbbf9b', linie: '#4c5338', gr: '#3c5529', gr2: '#54733a', link: '#f0c766', auf: 'transparent', rot: '#c4441f', dunkel: true }, 'MedievalSharp'),
   galaxis: fest('Galaxis', 'welt', 'holo', 'galaxis', 'galaxis', { bg: '#050813', fl: '#101a30', ink: '#eaf4ff', leise: '#9db4d1', linie: '#28406a', gr: '#154a86', gr2: '#1f66b5', link: '#ffd84a', auf: 'transparent', rot: '#d93636', dunkel: true }, 'Orbitron'),
-  anime: fest('Anime', 'welt', 'sakura', 'anime', 'anime', { bg: '#fff5f8', fl: '#ffffff', ink: '#3b2148', leise: '#75557f', linie: '#f3cfdd', gr: '#b3376f', gr2: '#cb5288', link: '#a02c62', auf: '#ffffff', rot: '#c9301f' }, 'Mochiy Pop One'),
+  wald: fest('Anime: Waldgeister', 'welt', 'wiese', 'wald', 'wald', { bg: '#f3f8e6', fl: '#fffdf2', ink: '#26351f', leise: '#55664a', linie: '#d3ddb9', gr: '#3f6e35', gr2: '#548a47', link: '#33632a', auf: '#fffdf2', rot: '#c4441f' }, 'Kiwi Maru'),
+  klinge: fest('Anime: Dämonenjäger', 'welt', 'mond', 'klinge', 'klinge', { bg: '#120a1a', fl: '#21142d', ink: '#fbf1ee', leise: '#c4afc6', linie: '#47305a', gr: '#8f1c30', gr2: '#b32a41', link: '#ffb04a', auf: 'transparent', rot: '#d9381f', dunkel: true }, 'Bangers'),
+  anime: fest('Anime: Kawaii', 'welt', 'sakura', 'anime', 'anime', { bg: '#fff5f8', fl: '#ffffff', ink: '#3b2148', leise: '#75557f', linie: '#f3cfdd', gr: '#b3376f', gr2: '#cb5288', link: '#a02c62', auf: '#ffffff', rot: '#c9301f' }, 'Mochiy Pop One'),
 };
 export const ARTEN = [['farbe', 'Einfarbig'], ['material', 'Materialien'], ['welt', 'Welten']];
 const STANDARD = { d: 'gruen', b: '', f: '', h: '', m: 'auto' };
@@ -53,6 +58,7 @@ export function anwenden() {
   w.dataset.grund = t.grund; w.dataset.schrift = DESIGNS[stil.d].schrift ? DESIGNS[stil.d].schrift.split(' ')[0].toLowerCase() : '';
   w.dataset.brett = [b.rand && 'rand', b.glanz && 'glanz', b.netz && 'netz'].filter(Boolean).join(' ');
   const svg = document.getElementById('figuren'); if (svg.dataset.satz !== t.satz) { svg.innerHTML = symbole(t.satz); svg.dataset.satz = t.satz; }
+  Fx.stelle(undefined, t.grund, t.satz);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', f.gr);
 }
 nacht.addEventListener('change', anwenden);

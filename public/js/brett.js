@@ -19,7 +19,7 @@ export function miniBrett(fen, flip) {
   return `<svg class="mini" viewBox="0 0 8 8" aria-hidden="true">${s}</svg>`;
 }
 
-export function brett(el, onZug) {
+export function brett(el, onZug, fx) {
   let st = null, wahl = null, zieh = null, vorher = '';
   el.className = 'brett'; el.innerHTML = Array.from({ length: 64 }, () => '<button type="button"></button>').join('');
   const felder = [...el.children];
@@ -80,10 +80,22 @@ export function brett(el, onZug) {
   return neu => {
     const wechsel = vorher && vorher !== neu.fen && neu.letzter && !neu.still;
     if (st && st.fen !== neu.fen) { wahl = null; if (zieh) { zieh.fig.classList.remove('zieh'); zieh.fig.style.transform = ''; zieh = null; } }
+    const alt = wechsel ? ausFen(vorher) : null, geist = alt && feldEl(neu.letzter[1])?.querySelector('.fig')?.cloneNode(true);
     st = neu; vorher = neu.fen; zeichne();
-    if (wechsel && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const a = feldEl(neu.letzter[0]).getBoundingClientRect(), z = feldEl(neu.letzter[1]), b = z.getBoundingClientRect();
-      z.querySelector('.fig')?.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+    if (wechsel && fx && fx.stufe() !== 'aus') {
+      const [von, nach] = neu.letzter, p = alt[von], mitte = f => { const r = feldEl(f).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, g: r.width }; };
+      const a = mitte(von), z = feldEl(nach), b = mitte(nach), dx = a.x - b.x, dy = a.y - b.y, fig = z.querySelector('.fig');
+      const sprung = p?.[1] === 'n' ? `translate(${dx / 2}px,${dy / 2 - b.g * .5}px) scale(1.22)` : `translate(${dx / 2}px,${dy / 2}px) scale(1.08)`;
+      if (fig) { fig.style.zIndex = 9; fig.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: sprung }, { transform: 'none' }], { duration: 260, easing: 'ease-in-out' }).onfinish = () => { fig.style.zIndex = ''; }; }
+      if (!p) return; // zurückgenommener Zug: nur gleiten
+      const opfer = alt[nach] && alt[nach][0] !== p[0], ep = !opfer && p[1] === 'p' && von[0] !== nach[0];
+      if (opfer && geist) { // geschlagene Figur wird weggeschleudert
+        const w = Math.hypot(dx, dy) || 1; Object.assign(geist.style, { position: 'fixed', left: `${b.x - b.g / 2}px`, top: `${b.y - b.g / 2}px`, width: `${b.g}px`, height: `${b.g}px`, zIndex: 7, pointerEvents: 'none', transform: '' }); document.body.append(geist);
+        geist.animate([{ transform: 'none', opacity: 1 }, { transform: 'none', opacity: 1, offset: .25 }, { transform: `translate(${-dx / w * b.g * .9}px,${-dy / w * b.g * .9 - b.g * .3}px) rotate(${dx > 0 ? -70 : 70}deg) scale(.5)`, opacity: 0 }], { duration: 560, easing: 'ease-out' }).onfinish = () => geist.remove();
+      }
+      const kf = neu.schach && Object.entries(ausFen(neu.fen)).find(([, x]) => x === neu.schach)?.[0];
+      fx.zug({ x: b.x, y: b.y, vx: a.x, vy: a.y, g: b.g, weiss: p[0] === 'w', schlag: opfer || ep, koenig: kf && mitte(kf) });
+      if (neu.ende) fx.jubel(el.getBoundingClientRect());
     }
   };
 }

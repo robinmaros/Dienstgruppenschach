@@ -12,15 +12,18 @@
     "build:bilder": "node tools/bilder.js && node tools/szenen.js"
   },
   "devDependencies": {
+    "@fontsource/bangers": "^6.0.1",
     "@fontsource/barlow": "^6.0.1",
     "@fontsource/barlow-condensed": "^6.0.1",
     "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/kiwi-maru": "^6.0.1",
     "@fontsource/medievalsharp": "^6.0.0",
     "@fontsource/mochiy-pop-one": "^6.0.1",
     "@fontsource/orbitron": "^6.0.0",
     "chess.js": "^1.4.0",
     "esbuild": "^0.28.2",
     "firebase": "^13.5.1",
-    "firebase-tools": "^14.27.0"
+    "firebase-tools": "^14.27.0",
+    "three": "^0.188.0"
   }
 }

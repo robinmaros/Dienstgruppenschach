@@ -23,5 +23,5 @@ const symbols = [...'wb'].flatMap(c => [...'kqrbnp'].map(p => {
 })).join('');
 writeFileSync('public/vendor/figuren.js', `// Figuren: Cburnett u. a., Wikimedia Commons, CC BY-SA 3.0, angepasst von shaack (cm-chessboard)\nexport default ${JSON.stringify(symbols)};\n`);
 
-for (const [pkg, w] of [['barlow', 400], ['barlow', 600], ['barlow-condensed', 600], ['barlow-condensed', 700], ['cinzel', 700], ['medievalsharp', 400], ['orbitron', 700], ['mochiy-pop-one', 400]])
+for (const [pkg, w] of [['barlow', 400], ['barlow', 600], ['barlow-condensed', 600], ['barlow-condensed', 700], ['cinzel', 700], ['medievalsharp', 400], ['orbitron', 700], ['mochiy-pop-one', 400], ['bangers', 400], ['kiwi-maru', 500]])
   copyFileSync(`node_modules/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`, `public/vendor/fonts/${pkg}-${w}.woff2`);

@@ -7,7 +7,7 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Online spielen**, jeder auf seinem Gerät, mit allen Schachregeln, Remisangebot, Aufgabe, Revanche und Zuschauen
 - **Ergebnisse vom echten Brett eintragen.** Sie zählen, sobald der Gegner bestätigt.
 - **Üben gegen den Bot** in vier Stärken. Zählt nicht und bleibt auf dem Gerät, außer man teilt das Ergebnis (`players/<name>/bot`).
-- **Designs pro Person:** 8 Farben, 4 Materialien, 4 Welten; Brett, Figuren und Hintergrund frei mischbar
+- **Designs pro Person:** 8 Farben, 4 Materialien, 6 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
 
 ## Elo
@@ -30,6 +30,8 @@ Solange in `public/config.js` `null` steht, läuft eine Demo ohne Datenbank.
 | Oberfläche und Ablauf | `public/js/app.js`, `public/style.css` |
 | Brett | `public/js/brett.js` |
 | Designs / Figuren / Hintergründe | `public/js/design.js` / `public/js/figuren.js` / `tools/szenen.js`, `tools/bilder.js` |
+| Animationen | `public/js/effekte.js` |
+| Materialfiguren (3D) | `tools/figuren3d.js` → `public/bilder/figuren` |
 | Bot | `public/js/engine.js` (Suche), `public/js/bot.js` (Hintergrundprozess) |
 | Datenbank / Demo | `public/js/store.js` / `public/js/demo.js` |
 | Sicherheitsregeln (Quelle) | `tools/rules.js`, danach `npm run build:rules` |
@@ -38,4 +40,4 @@ Tests: `npm test` (Elo, Bot), `npm run test:rules` (Regeln im Firebase-Emulator,
 
 Schachregeln: [chess.js](https://github.com/jhlywa/chess.js) (BSD-2). Figuren: Cburnett u. a., Wikimedia Commons, CC BY-SA 3.0,
 angepasst von shaack; der Springer der übrigen Sätze ist davon abgeleitet. Alle anderen Figuren und Hintergründe sind eigene Zeichnungen.
-Schriften: Barlow, Cinzel, MedievalSharp, Orbitron, Mochiy Pop One (OFL).
+Schriften: Barlow, Cinzel, MedievalSharp, Orbitron, Mochiy Pop One, Bangers, Kiwi Maru (OFL).

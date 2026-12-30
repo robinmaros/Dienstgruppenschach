@@ -3,6 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { berechne, START } from './elo.js';
 import { brett, miniBrett, figur } from './brett.js';
 import * as De from './design.js';
+import * as Fx from './effekte.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -13,7 +14,7 @@ const merke = { get: k => { try { return localStorage.getItem('dgs-' + k); } cat
 
 let store, ich = null, S = { players: {}, games: {}, offers: {}, presence: {}, admin: null }, W = berechne({}), abos = [], verbunden = true;
 let offen = null, ply = null, setBrett = null, gemeldet = null, ansicht = '';
-De.setze(merke.get('stil') || '');
+Fx.stelle(merke.get('leben') || ''); De.setze(merke.get('stil') || '');
 
 // ---------- Helfer ----------
 const STUFEN = { '~1': 'Neuling', '~2': 'Leicht', '~3': 'Mittel', '~4': 'Stark' };
@@ -235,6 +236,8 @@ const akt = {
   async loeschen(id) { if (await frage('Partie endgültig löschen? Die Rangliste wird neu berechnet.', 'Löschen', true) && await tu({ ['games/' + id]: null }, 'Gelöscht.')) location.hash = 'partien'; },
   async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
   aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
+  vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
+  leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
   ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
   async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; abos.forEach(f => f()); abos = []; const p = ich; ich = null; gemeldet = null; await store.abmelden(p).catch(() => {}); login(); },
 };
@@ -332,7 +335,7 @@ function spielBild() {
   let mat = 0; for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
   const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}${wer(p, `<b>${nm(p)}</b> <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
-  setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null,
+  setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null, ende: !live && g.why === 'matt',
     schach: c.isCheck() ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
@@ -371,11 +374,17 @@ function vDesign() {
   const chips = (a, l, akt_) => `<div class="chips">${Object.entries(l).map(([id, x]) => `<button type="button" data-a="${a}" data-v="${id}" aria-pressed="${akt_ === id}">${a === 'brett' ? `<svg viewBox="0 0 2 2" aria-hidden="true"><path fill="${x.mh}" d="M0 0h2v2H0z"/><path fill="${x.md}" d="M1 0h1v1H1zM0 1h1v1H0z"/></svg>` : a === 'satz' ? `<svg viewBox="0 0 2 1" class="zwei2" aria-hidden="true"><use href="#v-${id}-wn" width="1" height="1"/><use href="#v-${id}-bk" x="1" width="1" height="1"/></svg>` : ''}${x.name}</button>`).join('')}</div>`;
   return `<main><svg width="0" height="0" style="position:absolute" aria-hidden="true">${De.vorrat()}</svg><h1>Design</h1><p>Nur du siehst dein Design. Es gilt auf allen Geräten, auf denen du angemeldet bist.</p>
     ${De.ARTEN.map(([art, titel]) => `<h2>${titel}</h2><div class="dks">${Object.entries(De.DESIGNS).filter(([, d]) => d.art === art).map(([id, d]) => karte(id, d)).join('')}</div>`).join('')}
+    <h2>Animationen</h2>${chips('leben', Fx.STUFEN, Fx.stufe())}<p class="klein">Spart Akku, wenn du sie ausschaltest. Gilt nur für dieses Gerät.</p>
     <h2>Selbst mischen</h2><div class="mix"><div>
     ${De.DESIGNS[s.d].art === 'farbe' ? `<h3>Helligkeit</h3>${chips('modus', { auto: { name: 'Wie das Handy' }, hell: { name: 'Hell' }, dunkel: { name: 'Dunkel' } }, s.m)}` : ''}
     <h3>Brett</h3>${chips('brett', De.BRETTER, t.brett)}<h3>Figuren</h3>${chips('satz', De.SAETZE, t.satz)}<h3>Hintergrund</h3>${chips('grund', De.GRUENDE, t.grund)}</div>
-    <div class="probe"><div class="figname">${[['k', 'König'], ['q', 'Dame'], ['r', 'Turm'], ['b', 'Läufer'], ['n', 'Springer'], ['p', 'Bauer']].map(([f, n]) => `<div>${figur('w', f)}${figur('b', f)}<small>${n}</small></div>`).join('')}</div><div id="probe" inert></div></div></div></main>`;
+    <div class="probe"><div class="figname">${[['k', 'König'], ['q', 'Dame'], ['r', 'Turm'], ['b', 'Läufer'], ['n', 'Springer'], ['p', 'Bauer']].map(([f, n]) => `<div>${figur('w', f)}${figur('b', f)}<small>${n}</small></div>`).join('')}</div><div id="probe" inert></div><button type="button" class="b breit" data-a="vorspielen">Schlagzug vorspielen</button></div></div></main>`;
 }
+
+// Vorschau: spielt einen Schlagzug vor, damit man die Effekte des Designs sieht
+let probe, probeUhr;
+const PROBE = [{ fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 5', letzter: ['g8', 'f6'], zuege: [] }, { fen: 'r1bqk2r/pppp1Bpp/2n2n2/2b1p3/4P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 5', letzter: ['c4', 'f7'], schach: 'bk', zuege: [] }];
+function probeZug() { clearTimeout(probeUhr); probeUhr = setTimeout(() => { if ($('#probe') && Fx.stufe() !== 'aus') probe(PROBE[1]); }, 700); }
 
 function render() {
   if (!ich) return;
@@ -386,12 +395,12 @@ function render() {
     const war = offen; offen = m[2]; const g = hole(offen);
     if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); return spielBild(); }
     app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
-    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe); spielBild(); }
+    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); spielBild(); }
   } else {
     offen = null;
     const y = scrollY;
     app.innerHTML = `<div id="kopf">${kopf(m ? '' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vRang() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : vSpielen());
-    if ($('#probe')) brett($('#probe'), () => {})({ fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 5', letzter: ['g8', 'f6'], zuege: [] });
+    if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
   }
   if (neu) scrollTo(0, 0);
