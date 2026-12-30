@@ -1,4 +1,4 @@
-// Monatswertung, Turniere und Erfolge. Alles wird aus den gewerteten Partien berechnet, gespeichert wird nur, wer an einem Turnier teilnimmt.
+// Thron, Turniere und Erfolge. Alles wird aus den gewerteten Partien berechnet, gespeichert wird nur, wer an einem Turnier teilnimmt.
 import { Chess } from '../vendor/chess.js';
 
 const DATUM = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' });
@@ -8,26 +8,39 @@ export const monatsname = m => new Date(m + '-15T12:00:00Z').toLocaleDateString(
 const punkte = (g, p) => g.res === '1/2-1/2' ? .5 : (g.res === '1-0') === (g.w === p) ? 1 : 0;
 const plaetze = (l, gleich) => { l.forEach((x, i) => x.platz = i && gleich(x, l[i - 1]) ? l[i - 1].platz : i + 1); return l; };
 
-// ---------- Monatswertung ----------
-// Sieg 3, Remis 2, Niederlage 1: Mitspielen lohnt sich immer. Wer gegen jemanden mit 100 Elo mehr punktet, bekommt 1 extra.
-// Je Gegner zählen nur die ersten 3 Partien, damit niemand über Masse gegen eine Person gewinnt.
-export const JE_GEGNER = 3, MINDESTENS = 3;
-export function saison(W, m) {
-  const t = {}, paar = {};
+// ---------- Thron (Rangleiter) ----------
+// Wer jemanden schlägt, der weiter oben steht, nimmt dessen Platz ein; alle dazwischen rutschen einen Platz nach unten.
+// Neue steigen unten ein. Wer auf dem Thron FRIST lang nicht spielt, verliert ihn an den Zweiten, sofern der seitdem gespielt hat.
+export const FRIST = 14 * 864e5;
+export function leiter(W, jetzt) {
+  const l = [], zuletzt = {}, wechsel = {}, thron = []; // thron: [{ p, von, bis, vorher, id }], bis = null beim aktuellen
+  const setze = (t, id) => { const k = thron.at(-1); if (k?.p === l[0]) return; if (k) k.bis = t; thron.push({ p: l[0], von: t, bis: null, vorher: k?.p ?? null, id }); };
+  const faellig = () => l.length > 1 && zuletzt[l[1]] > zuletzt[l[0]] ? Math.max(thron.at(-1).von + FRIST, zuletzt[l[0]] + FRIST, zuletzt[l[1]]) : null;
+  const pause = t => { const f = faellig(); if (f != null && f < t) { l.unshift(l.splice(1, 1)[0]); setze(f, null); } };
   for (const [id, g] of W.liste) {
-    if (monat(g.end) !== m) continue;
-    const k = [g.w, g.b].sort().join('|'); if ((paar[k] = (paar[k] || 0) + 1) > JE_GEGNER) continue;
-    for (const f of ['w', 'b']) {
-      const x = t[g[f]] ??= { p: g[f], pkt: 0, s: 0, u: 0, n: 0, spiele: 0 }, e = punkte(g, g[f]), v = W.vor[id], mut = v[f === 'w' ? 'b' : 'w'] - v[f] >= 100;
-      x.pkt += 1 + e * 2 + (e && mut ? 1 : 0); x.spiele++; x[e === 1 ? 's' : e ? 'u' : 'n']++;
-    }
+    pause(g.end);
+    const e = punkte(g, g.w), [s, v] = e ? [g.w, g.b] : [g.b, g.w];
+    const neu = !l.includes(s); for (const p of [v, s]) if (!l.includes(p)) l.push(p);
+    const a = l.indexOf(s), b = l.indexOf(v);
+    if (e !== .5 && a > b) { l.splice(b, 0, l.splice(a, 1)[0]); wechsel[id] = { p: s, opfer: v, von: neu ? null : a + 1, auf: b + 1 }; }
+    zuletzt[g.w] = zuletzt[g.b] = g.end; setze(g.end, id);
   }
-  return plaetze(Object.values(t).sort((a, b) => b.pkt - a.pkt || b.s - a.s || (a.p < b.p ? -1 : 1)), (a, b) => a.pkt === b.pkt && a.s === b.s);
+  pause(jetzt);
+  return { liste: l, wechsel, thron, faellig: faellig(), zuletzt };
 }
-// Abgeschlossene Monate mit ihren Meistern, neueste zuerst
-export function meister(W, jetzt) {
-  const nun = monat(jetzt), ms = [...new Set(W.liste.map(([, g]) => monat(g.end)))].filter(m => m < nun).sort().reverse();
-  return ms.map(m => { const l = saison(W, m).filter(x => x.spiele >= MINDESTENS), o = l[0]; return { monat: m, pkt: o?.pkt, sieger: l.filter(x => x.pkt === o.pkt && x.s === o.s).map(x => x.p) }; }).filter(x => x.sieger.length);
+const anfang = m => { const t = Date.parse(m + '-01T00:00:00Z'); return [t - 2 * 36e5, t - 36e5, t].find(x => monat(x) === m); };
+const danach = m => { const [j, n] = m.split('-').map(Number); return n === 12 ? `${j + 1}-01` : `${j}-${String(n + 1).padStart(2, '0')}`; };
+// Wie lange saß wer in diesem Monat auf dem Thron? Längste Zeit zuerst
+export function thronzeit(L, m, jetzt) {
+  const a = anfang(m), z = Math.min(anfang(danach(m)), jetzt), t = {};
+  for (const x of L.thron) { const d = Math.min(x.bis ?? jetzt, z) - Math.max(x.von, a); if (d > 0) t[x.p] = (t[x.p] || 0) + d; }
+  return Object.entries(t).map(([p, ms]) => ({ p, ms })).sort((x, y) => y.ms - x.ms);
+}
+// Abgeschlossene Monate mit ihrem Meister, neueste zuerst
+export function meister(L, jetzt) {
+  const r = []; if (!L.thron.length) return r;
+  for (let m = monat(L.thron[0].von), nun = monat(jetzt); m < nun; m = danach(m)) { const [o] = thronzeit(L, m, jetzt); if (o) r.unshift({ monat: m, ...o }); }
+  return r;
 }
 
 // ---------- Turnier, jeder gegen jeden ----------
@@ -60,6 +73,8 @@ function info(id, g) {
   partieInfo.set(id, r); return r;
 }
 export const ERFOLGE = {
+  thron: ['Thronräuber', 'Jemanden vom Thron gestoßen'],
+  fest: ['Fest im Sattel', '30 Tage am Stück auf dem Thron'],
   sieg1: ['Erster Sieg', 'Eine gewertete Partie gewonnen'],
   p10: ['Stammspieler', '10 gewertete Partien gespielt'],
   p50: ['Urgestein', '50 gewertete Partien gespielt'],
@@ -75,7 +90,7 @@ export const ERFOLGE = {
   comeback: ['Aufgestanden', 'Nach 3 Niederlagen in Folge gewonnen'],
   bot: ['Maschinenstürmer', 'Den starken Bot ohne Zurücknehmen besiegt und das Ergebnis geteilt'],
 };
-export function erfolge(p, W, botpartien = {}) {
+export function erfolge(p, W, botpartien = {}, L = null, jetzt = 0) {
   const hat = new Set(), gegner = new Set(); let n = 0, folge = 0, pech = 0;
   for (const [id, g] of W.liste) {
     if (g.w !== p && g.b !== p) continue;
@@ -92,6 +107,7 @@ export function erfolge(p, W, botpartien = {}) {
       }
     } else { folge = 0; pech = e ? 0 : pech + 1; }
   }
+  for (const x of L?.thron || []) if (x.p === p) { if (x.vorher && x.id) hat.add('thron'); if ((x.bis ?? jetzt) - x.von >= 30 * 864e5) hat.add('fest'); }
   if (n >= 10) hat.add('p10'); if (n >= 50) hat.add('p50'); if (gegner.size >= 5) hat.add('runde');
   if (Object.values(botpartien).some(g => [g.w, g.b].includes('~4') && !g.hilfe && punkte(g, p) === 1)) hat.add('bot');
   return Object.keys(ERFOLGE).filter(k => hat.has(k));

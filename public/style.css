@@ -155,3 +155,9 @@ progress{width:100%;height:10px;accent-color:var(--gr2);display:block}
 .fehlerkarte{margin-bottom:10px}.fehlerkarte span{font-weight:600;white-space:nowrap;border-radius:5px;padding:1px 6px;color:#fff}.fehlerkarte .schlecht{background:#b92c17}.fehlerkarte .gut{background:#12823b}
 .lage{width:100%;height:70px;display:block;border-radius:6px;cursor:pointer}.lage .s{fill:#2b2f2d}.lage .w{fill:#f1f1ea}.lage line{stroke:#8a938e;stroke-width:1;vector-effect:non-scaling-stroke}.lage .hier{stroke:#e0452a;stroke-width:2.5}
 #zuege sup{color:var(--rot);font-weight:600;line-height:0}#zuege [aria-current] sup{color:#fff}
+/* Thron */
+.krone{width:26px;height:26px;fill:#e0a526;vertical-align:-4px;margin-left:6px;flex:none}.erster strong .krone{width:clamp(52px,14vw,88px);height:auto;margin:0;fill:#f2c14e;display:block}
+.leiter li{display:flex;align-items:center;gap:8px}.leiter li>a{flex:1}.leiter .ich{display:flex}.leiter .pokal{width:22px;height:22px}.frist{background:var(--rot);color:#fff;border-radius:10px;padding:12px 14px;margin-top:12px}
+#status .auf{display:block;font-weight:600;margin-top:4px}
+.gekroent{text-align:center}.gekroent>div{position:relative;width:170px;margin:34px auto 6px}.gekroent .krone{position:absolute;left:50%;top:-40px;width:92px;height:92px;margin:0 0 0 -46px;animation:kroenung .9s cubic-bezier(.3,1.5,.5,1) both}.gekroent h2{margin:0 0 8px}
+@keyframes kroenung{from{transform:translateY(-150px) rotate(-25deg);opacity:0}}@media(prefers-reduced-motion:reduce){.gekroent .krone{animation:none}}

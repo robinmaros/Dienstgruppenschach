@@ -8,8 +8,9 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Ergebnisse vom echten Brett eintragen.** Sie zählen, sobald der Gegner bestätigt.
 - **Üben gegen den Bot** in vier Stärken. Zählt nicht und bleibt auf dem Gerät, außer man teilt das Ergebnis (`players/<name>/bot`).
 - **Designs pro Person:** 8 Farben, 4 Materialien, 7 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
+- **Thron:** Wer jemanden schlägt, der weiter oben steht, nimmt dessen Platz ein. Monatspokal für die längste Zeit auf dem Thron
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
-- **Monatswertung und Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 14 Erfolge (`public/js/ehren.js`)
+- **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 16 Erfolge (`public/js/ehren.js`)
 - **Partie-Analyse:** Der Bot zeigt den entscheidenden Fehler und den besseren Zug, gerechnet auf dem eigenen Gerät
 - **Reaktionen** während der Partie
 - **Benachrichtigungen** bei geschlossener App, sobald der Verwalter den Weiterleiter eingerichtet hat

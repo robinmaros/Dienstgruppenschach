@@ -15,7 +15,7 @@ const ZEITEN = [[0, 0, 'Ohne Uhr'], [5, 0, '5 min'], [10, 0, '10 min'], [15, 10,
 const WARUM = { matt: 'Schachmatt', patt: 'Patt', remis: 'Remis', aufgabe: 'Aufgabe', einigung: 'Remis vereinbart', zeit: 'Zeit abgelaufen' };
 const merke = { get: k => { try { return localStorage.getItem('dgs-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('dgs-' + k, v); } catch {} } };
 
-let store, ich = null, S = { players: {}, games: {}, offers: {}, presence: {}, admin: null }, W = berechne({}), abos = [], verbunden = true;
+let store, ich = null, S = { players: {}, games: {}, offers: {}, presence: {}, admin: null }, W = berechne({}), L = Eh.leiter(W, 0), abos = [], verbunden = true;
 let offen = null, ply = null, setBrett = null, gemeldet = null, ansicht = '';
 Fx.stelle(merke.get('leben') || ''); De.setze(merke.get('stil') || '');
 
@@ -53,6 +53,16 @@ function partie(moves) {
   const r = { c, fens, zuege, ok }; cache.set(moves, r);
   if (cache.size > 80) cache.delete(cache.keys().next().value);
   return r;
+}
+// Thronfolge ohne ausgeblendete Spieler; Platz 1 sitzt auf dem Thron
+const folge = () => L.liste.filter(p => S.players[p] && !S.players[p].off);
+const platz = p => folge().indexOf(p) + 1;
+const krone = '<svg class="krone" viewBox="0 0 24 24" role="img" aria-label="auf dem Thron"><path d="M2.5 7.5 7.5 11 12 4l4.5 7 5-3.5-2 11h-15z"/></svg>';
+const tage = ms => { const t = Math.floor(ms / 864e5); return t < 1 ? 'unter 1 Tag' : t === 1 ? '1 Tag' : `${t} Tage`; };
+// Was die Partie an der Thronfolge geändert hat
+function aufstieg(id) {
+  const w = L.wechsel[id]; if (!w) return '';
+  return w.auf === 1 ? `${nm(w.p)} stößt ${nm(w.opfer)} vom Thron!` : `${nm(w.p)} nimmt ${nm(w.opfer)} Platz ${w.auf} ab.`;
 }
 function rang() {
   const ids = aktive(), g = ids.filter(p => W.stats[p]?.spiele).sort((a, b) => elo(b) - elo(a) || W.stats[b].spiele - W.stats[a].spiele);
@@ -187,7 +197,7 @@ const frage = (text, ja, gefahr) => new Promise(r => {
   dlg.addEventListener('close', () => r(ok), { once: true });
 });
 const wahl = (n, liste, wert) => `<div class="seg">${liste.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}"${String(v) === String(wert) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
-const gegnerWahl = (p, alle) => `<label class="feld">Gegner<select name="p" id="f-gegner" required>${alle ? '<option value="*">Alle – wer zuerst annimmt</option>' : p ? '' : '<option value="">Bitte wählen</option>'}${aktive().filter(x => x !== ich).map(x => `<option value="${esc(x)}"${x === p ? ' selected' : ''}>${nm(x)} (${elo(x)})${online(x) ? ' · online' : ''}</option>`).join('')}</select></label>`;
+const gegnerWahl = (p, alle) => `<label class="feld">Gegner<select name="p" id="f-gegner" required>${alle ? '<option value="*">Alle – wer zuerst annimmt</option>' : p ? '' : '<option value="">Bitte wählen</option>'}${aktive().filter(x => x !== ich).map(x => `<option value="${esc(x)}"${x === p ? ' selected' : ''}>${nm(x)} (${platz(x) ? `Platz ${platz(x)}, ` : ''}${elo(x)})${online(x) ? ' · online' : ''}</option>`).join('')}</select></label>`;
 
 const akt = {
   zu: () => dlg.close(),
@@ -359,6 +369,23 @@ function reaktMelde() {
   reaktDa = neu;
 }
 
+// ---------- Thronwechsel feiern, auch wenn die App dabei geschlossen war ----------
+function thronMelde() {
+  const t = L.thron.at(-1); if (t && (!S.players[t.p] || S.players[t.p].off)) return;
+  const jetzt = t ? t.p + '|' + t.von : 'leer', kenne = merke.get('thron-' + ich); if (kenne === jetzt) return;
+  merke.set('thron-' + ich, jetzt); if (kenne == null || !t) return; // beim ersten Mal still merken
+  if (kenne.split('|')[0] === t.p) return; // nur der Zeitpunkt hat sich verschoben
+  const opfer = t.vorher && S.players[t.vorher] ? name(t.vorher) : '';
+  if (t.p === ich) {
+    if (t.id && store.now() - t.von < 6e4) sag(aktive(), 'Thronwechsel', `${name(ich)} hat ${opfer} vom Thron gestoßen!`, 'rangliste', 'thron');
+    return void setTimeout(() => {
+      if (!ich || dlg.open) return; ton(392, 523, 659, 784);
+      zeigeDlg(`<div class="gekroent"><div>${krone}${figur('w', 'k')}</div><h2>Der Thron gehört dir!</h2><p>${!opfer ? '' : t.id ? `Du hast ${esc(opfer)} gestürzt. ` : `${esc(opfer)} hat zu lange pausiert. `}Jetzt wollen dich alle schlagen.</p><a class="b voll breit" href="#rangliste">Zum Thron</a></div>`);
+    }, 2600);
+  }
+  setTimeout(() => { if (!ich) return; ton(392, 523, 659); toast(t.vorher === ich ? t.id ? `${name(t.p)} hat dich vom Thron gestoßen!` : `Du hast zu lange pausiert. ${name(t.p)} sitzt jetzt auf dem Thron.` : t.id && opfer ? `${name(t.p)} hat ${opfer} vom Thron gestoßen!` : `${name(t.p)} sitzt jetzt auf dem Thron.`, t.vorher === ich ? 'Zurückholen' : 'Ansehen', () => t.vorher === ich ? akt.fordern(t.p) : location.hash = 'rangliste'); }, 2600);
+}
+
 // ---------- Analyse: rechnet auf dem eigenen Gerät ----------
 const analysen = new Map(); let denker, denkId = 0;
 function analyseStart(id) {
@@ -401,7 +428,7 @@ const gemeldetFuer = id => aktive().filter(p => S.players[p].dabei?.[id]);
 function titel() {
   const t = {}, gib = (p, x) => (t[p] ??= []).push(x);
   for (const [id, x] of Object.entries(turniere())) if (x.start) for (const p of Eh.turnierStand(x, W).sieger) gib(p, { art: 'turnier', text: x.name, id });
-  for (const m of Eh.meister(W, store.now())) for (const p of m.sieger) gib(p, { art: 'monat', text: Eh.monatsname(m.monat) });
+  for (const m of Eh.meister(L, store.now())) gib(m.p, { art: 'monat', text: Eh.monatsname(m.monat) });
   return t;
 }
 const pokal = art => `<svg class="pokal ${art}" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5.6 5.6 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5.6 5.6 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z"/></svg>`;
@@ -461,20 +488,25 @@ function vSpielen() {
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
     ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur du als Verwalter siehst das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>Zug ${Math.floor(g.n / 2) + 1}</small></li>`).join('')}</ul>` : ''}
-  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${punkt(p)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b> <span class="z">${elo(p)}</span>${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
+  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${punkt(p)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
   <button class="b breit" data-a="einladen">Link teilen</button></section></main>`;
 }
 akt.einladen = () => teile('Komm in unser Dienstgruppenschach! Den Gruppencode bekommst du von mir.');
 
 const form = l => `<span class="form" aria-label="Letzte Partien: ${l.join(' ')}">${l.map(x => `<i class="${x}">${x}</i>`).join('')}</span>`;
-const reiter = h => `<div class="reiter" role="navigation" aria-label="Wertungen">${[['rangliste', 'Elo'], ['monat', 'Monat'], ['turnier', 'Turnier']].map(([k, t]) => `<a href="#${k}"${h === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+const reiter = h => `<div class="reiter" role="navigation" aria-label="Wertungen">${[['rangliste', 'Thron'], ['elo', 'Elo'], ['turnier', 'Turnier']].map(([k, t]) => `<a href="#${k}"${h === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
 const suz = x => `${x.s} S, ${x.u} U, ${x.n} N`;
-function vMonat() {
-  const m = Eh.monat(store.now()), l = Eh.saison(W, m).filter(x => !S.players[x.p]?.off), alt = Eh.meister(W, store.now()), d = new Date(store.now()), rest = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate();
-  return `<main><h1>${esc(Eh.monatsname(m))}</h1>${reiter('monat')}<p>${rest ? `Noch ${rest} ${rest === 1 ? 'Tag' : 'Tage'}, dann` : 'Heute Nacht'} steht der Dienstgruppen-Meister fest. Jeden Monat starten alle wieder bei null.</p>
-    ${l.length ? `<ol class="rang">${l.map(x => `<li${x.p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(x.p)}"><span class="pl">${x.platz}</span><span class="wer"><b>${nm(x.p)}</b><small>${suz(x)}${x.spiele < Eh.MINDESTENS ? `, noch ${Eh.MINDESTENS - x.spiele} bis zur Wertung` : ''}</small></span><strong>${x.pkt}</strong></a></li>`).join('')}</ol>` : '<p class="leer">Diesen Monat wurde noch nicht gespielt.</p>'}
-    <p class="klein" style="margin-top:12px">Sieg 3, Remis 2, Niederlage 1 Punkt. Wer gegen jemanden mit mindestens 100 Elo mehr gewinnt oder Remis hält, bekommt 1 Punkt extra. Je Gegner zählen ${Eh.JE_GEGNER} Partien im Monat. Für den Titel braucht es ${Eh.MINDESTENS} Partien.</p>
-    ${alt.length ? `<h2>Bisherige Meister</h2><ul class="liste">${alt.map(a => `<li>${pokal('monat')}<div style="order:1"><b>${a.sieger.map(nm).join(' und ')}</b><p>${Eh.monatsname(a.monat)}, ${a.pkt} Punkte</p></div></li>`).join('')}</ul>` : ''}</main>`;
+function vThron() {
+  const f = folge(), [k, ...rest] = f, jetzt = store.now(), m = Eh.monat(jetzt), zeit = Eh.thronzeit(L, m, jetzt), alt = Eh.meister(L, jetzt), t = titel(), mein = platz(ich) || Infinity;
+  const sitz = L.thron.at(-1), stat = p => { const s = W.stats[p]; return `${suz(s)}, Elo ${s.elo}`; }, chronik = L.thron.filter(x => x.vorher).slice(-5).reverse();
+  return `<main><h1>Thron</h1>${reiter('rangliste')}${k ? `<a class="erster" href="#spieler-${esc(k)}">${figur('w', 'k')}<div><span>Auf dem Thron</span><b>${nm(k)}</b><small>${sitz.p === k ? `seit ${tage(jetzt - sitz.von).replace('Tage', 'Tagen').replace('unter 1 Tag', 'heute')}` : ''}</small>${form(W.stats[k].letzte)}</div><strong>${krone}</strong></a>
+    ${k !== ich ? `<button class="b voll breit gross" data-a="fordern" data-v="${esc(k)}">Um den Thron spielen</button>` : ''}
+    ${L.faellig && f[1] && sitz.p === k ? `<p class="frist">${k === ich ? 'Spielst du' : `Spielt ${nm(k)}`} bis ${new Date(L.faellig).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })} keine Partie, geht der Thron an ${f[1] === ich ? 'dich' : nm(f[1])}.</p>` : ''}
+    <ol class="rang leiter">${rest.map((p, i) => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${i + 2}</span><span class="wer"><b>${nm(p)}${t[p] ? pokal(t[p][0].art) : ''}</b><small>${stat(p)}</small></span></a>${i + 2 < mein && p !== ich ? `<button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button>` : ''}</li>`).join('')}</ol>` : '<p class="leer">Der Thron ist noch leer. Wer die erste Partie gewinnt, setzt sich darauf.</p>'}
+    <h2>So geht’s</h2><p>Schlägst du jemanden, der über dir steht, nimmst du sofort seinen Platz ein. Alle dazwischen rutschen einen Platz nach unten. Bei Remis bleibt alles, wie es ist. Mit einem einzigen Sieg gegen die Nummer 1 sitzt du also auf dem Thron.</p><p class="klein">Neue steigen mit ihrer ersten Partie unten ein. Wer auf dem Thron 14 Tage nicht spielt, verliert ihn an Platz 2, sobald der seitdem gespielt hat.</p>
+    ${zeit.length ? `<h2>Pokal im ${esc(Eh.monatsname(m))}</h2><p>Den Pokal bekommt, wer diesen Monat am längsten auf dem Thron sitzt.</p><ul class="liste">${zeit.map(x => `<li><div><b>${nm(x.p)}</b></div><span class="z">${tage(x.ms)}</span></li>`).join('')}</ul>` : ''}
+    ${chronik.length ? `<h2>Letzte Thronwechsel</h2><ul class="liste">${chronik.map(x => `<li>${x.id ? `<a href="#spiel-${esc(x.id)}"><b>${nm(x.p)}</b> hat <b>${nm(x.vorher)}</b> gestürzt</a>` : `<div><b>${nm(x.p)}</b> übernimmt, <b>${nm(x.vorher)}</b> hat zu lange pausiert</div>`}<small>${wann(x.von)}</small></li>`).join('')}</ul>` : ''}
+    ${alt.length ? `<h2>Bisherige Meister</h2><ul class="liste">${alt.map(a => `<li>${pokal('monat')}<div style="order:1"><b>${nm(a.p)}</b><p>${Eh.monatsname(a.monat)}, ${tage(a.ms)} auf dem Thron</p></div></li>`).join('')}</ul>` : ''}</main>`;
 }
 let paarAlle = false; akt.paaralle = () => { paarAlle = !paarAlle; render(); };
 const halb = x => String(x).replace(/^0\.5$/, '½').replace('.5', '½');
@@ -496,11 +528,11 @@ function vRang() {
   const r = rang();
   const [eins, ...rest] = r.gewertet;
   const zahl = p => { const s = W.stats[p]; return `${s.s} S, ${s.u} U, ${s.n} N`; };
-  return `<main><h1>Rangliste</h1>${reiter('rangliste')}${eins ? `<a class="erster" href="#spieler-${esc(eins)}">${figur('w', 'k')}<div><span>Platz 1</span><b>${nm(eins)}${t[eins] ? pokal(t[eins][0].art) : ''}</b><small>${zahl(eins)}</small>${form(W.stats[eins].letzte)}</div><strong>${elo(eins)}</strong></a>
+  return `<main><h1>Elo-Rangliste</h1>${reiter('elo')}${eins ? `<a class="erster" href="#spieler-${esc(eins)}">${figur('w', 'k')}<div><span>Platz 1</span><b>${nm(eins)}${t[eins] ? pokal(t[eins][0].art) : ''}</b><small>${zahl(eins)}</small>${form(W.stats[eins].letzte)}</div><strong>${elo(eins)}</strong></a>
     <ol class="rang">${rest.map(p => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${r.plaetze[p]}</span><span class="wer"><b>${nm(p)}${t[p] ? pokal(t[p][0].art) : ''}</b><small>${zahl(p)}</small></span>${form(W.stats[p].letzte)}<strong>${elo(p)}</strong></a></li>`).join('')}</ol>`
     : '<p class="leer">Noch keine gewertete Partie. Nach dem ersten Ergebnis steht hier die Rangliste.</p>'}
     ${r.ohne.length ? `<h2>Noch ohne Partie</h2><p>${r.ohne.map(p => `<a href="#spieler-${esc(p)}">${nm(p)}</a>`).join(', ')}</p>` : ''}
-    <p class="klein">Alle starten mit ${START} Punkten. In den ersten 10 Partien bewegt sich die Wertung doppelt so stark, damit sich jeder schnell einpendelt.</p></main>`;
+    <p class="klein">Elo zeigt, wer auf Dauer am stärksten ist. Alle starten mit ${START} Punkten. In den ersten 10 Partien bewegt sich die Wertung doppelt so stark, damit sich jeder schnell einpendelt.</p></main>`;
 }
 const verlauf = p => [...W.liste, ...Object.entries(geteilt())].filter(([, g]) => !p || g.w === p || g.b === p).sort(([, a], [, b]) => b.end - a.end);
 const zeile = ([id, g]) => { const d = W.delta[id]; return `<li><a href="#spiel-${esc(id)}"><span class="paar"><b class="${g.res === '1-0' ? 'sieg' : ''}">${nm(g.w)}</b><small>${d ? vorz(d.w) : ''}</small></span><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><span class="paar re"><b class="${g.res === '0-1' ? 'sieg' : ''}">${nm(g.b)}</b><small>${d ? vorz(d.b) : ''}</small></span><small class="info">${g.kind === 'real' ? 'Am Brett' : g.kind === 'bot' ? 'Gegen Bot, ohne Wertung' : 'Online, ' + (WARUM[g.why] || '')} · ${wann(g.end)}</small></a></li>`; };
@@ -516,10 +548,10 @@ function kurve(v) {
 const pushTeil = () => `<div class="reihe links" style="margin-top:8px">${meinGeraet() && Pu.kann() && Notification.permission === 'granted' ? '<button class="b" data-a="pushaus">Benachrichtigungen ausschalten</button><button class="b" data-a="pushtest">Test senden</button>' : '<button class="b voll" data-a="pushan">Benachrichtigungen einschalten</button>'}</div>`;
 function vSpieler(p) {
   if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
-  const s = W.stats[p], r = rang().plaetze[p], l = verlauf(p);
-  const bil = p !== ich && bilanzText(p), t = titel()[p] || [], hat = Eh.erfolge(p, W, S.players[p].bot), alle = Object.entries(Eh.ERFOLGE);
+  const s = W.stats[p], l = verlauf(p);
+  const bil = p !== ich && bilanzText(p), t = titel()[p] || [], hat = Eh.erfolge(p, W, S.players[p].bot, L, store.now()), alle = Object.entries(Eh.ERFOLGE);
   const admin = S.admin === ich;
-  return `<main><div class="profil"><div><h1>${nm(p)}</h1><p>${r ? `Platz ${r}` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}</div><strong>${elo(p)}</strong></div>
+  return `<main><div class="profil"><div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1><p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
     <div class="reihe links">${p === ich ? `<button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
@@ -536,14 +568,14 @@ function spielBild() {
   const unten = (g.b === ich) !== drehung ? 'b' : 'w', oben = unten === 'w' ? 'b' : 'w';
   const c = i === n ? P.c : new Chess(P.fens[i]);
   let mat = 0; for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
-  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}${wer(p, `<b>${nm(p)}</b> <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
+  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}${wer(p, `<b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
   const a = !live && analysen.get(g.moves)?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
   setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null, ende: !live && g.why === 'matt', pfeile: hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
     schach: c.isCheck() ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
-  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${WARUM[g.why] || ''}${g.kind === 'bot' ? ', ohne Wertung' : ''}${g.hilfe ? ', mit zurückgenommenen Zügen' : ''}`;
+  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${WARUM[g.why] || ''}${g.kind === 'bot' ? ', ohne Wertung' : ''}${g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}`;
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
   else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : ''}`;
   else if (istBot(g.turn)) status = `<b>${nm(g.turn)} überlegt</b>`;
@@ -566,7 +598,7 @@ function spielBild() {
 function vSpiel(id) {
   const g = hole(id);
   if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
-  if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
+  if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${aufstieg(id) ? `<p><b>${aufstieg(id)}</b></p>` : ''}${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
   return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
 }
 
@@ -605,7 +637,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'monat' || h === 'turnier' ? 'rangliste' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vRang() : h === 'monat' ? vMonat() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : vSpielen());
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
   }
@@ -626,10 +658,11 @@ function melde() {
     if (v[2] !== 'spiel-' + offen && !(v[2] === 'spielen' && ansicht === 'spielen')) toast(v[0], v[1], () => location.hash = v[2]);
   }
   gemeldet = new Set(jetzt.keys()); reaktMelde();
-  const hat = Eh.erfolge(ich, W, S.players[ich]?.bot), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
+  thronMelde();
+  const hat = Eh.erfolge(ich, W, S.players[ich]?.bot, L, store.now()), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
   const neu = kenne == null ? [] : hat.filter(k => !kenne.split(',').includes(k));
   if (kenne !== hat.join()) merke.set('erfolge-' + ich, hat.join());
-  if (neu.length) setTimeout(() => { ton(523, 659, 784); toast(`Neuer Erfolg: ${Eh.ERFOLGE[neu[0]][0]}`, 'Ansehen', () => location.hash = 'spieler-' + ich); }, 1200);
+  if (neu.length && neu[0] !== 'thron') setTimeout(() => { ton(523, 659, 784); toast(`Neuer Erfolg: ${Eh.ERFOLGE[neu[0]][0]}`, 'Ansehen', () => location.hash = 'spieler-' + ich); }, 1200);
   const n = anzahl(); document.title = (n ? `(${n}) ` : '') + 'Dienstgruppenschach';
   if (n) navigator.setAppBadge?.(n).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
 }
@@ -674,9 +707,9 @@ function start(pid) {
     let erst = true;
     abos.push(store.on(k, v => {
       S[k] = v ?? (k === 'admin' ? null : {});
-      if (k === 'games') W = berechne(S.games);
+      if (k === 'games') { W = berechne(S.games); L = Eh.leiter(W, store.now()); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } melde(); render(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } L = Eh.leiter(W, store.now()); melde(); render(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }

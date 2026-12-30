@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { berechne } from '../public/js/elo.js';
-import { monat, saison, meister, turnierStand, erfolge } from '../public/js/ehren.js';
+import { monat, leiter, thronzeit, meister, turnierStand, erfolge } from '../public/js/ehren.js';
 import { auswerten, inWorten } from '../public/js/analyse.js';
 import { analysiere } from '../public/js/engine.js';
 const T = s => Date.parse(s), g = (w, b, res, end, mehr = {}) => ({ kind: 'real', status: 'done', w, b, res, end: typeof end === 'string' ? T(end) : end, ...mehr });
@@ -9,19 +9,28 @@ const T = s => Date.parse(s), g = (w, b, res, end, mehr = {}) => ({ kind: 'real'
 test('Monat richtet sich nach deutscher Zeit', () => {
   assert.equal(monat(T('2026-10-31T22:59:00Z')), '2026-10'); assert.equal(monat(T('2026-10-31T23:01:00Z')), '2026-11');
 });
-test('Monatswertung: 3/2/1 Punkte, höchstens 3 Partien je Gegner', () => {
-  const games = {}; for (let i = 0; i < 9; i++) games['a' + i] = g('x', 'y', '1-0', `2026-10-0${i + 1}T12:00:00Z`);
-  games.r = g('y', 'z', '1/2-1/2', '2026-10-10T12:00:00Z');
-  assert.ok(berechne(games).vor.r.b - berechne(games).vor.r.w >= 100);
-  const s = saison(berechne(games), '2026-10'), von = p => s.find(x => x.p === p);
-  assert.equal(von('x').pkt, 9); assert.equal(von('x').spiele, 3);
-  assert.equal(von('y').pkt, 3 + 2 + 1); // Remis gegen das inzwischen 100+ stärkere z
-  assert.equal(von('z').pkt, 2); assert.equal(s[0].platz, 1);
+const TAG = 864e5;
+test('Thron: Sieg gegen Höhere nimmt deren Platz, der Rest rutscht nach', () => {
+  const games = { a: g('a', 'b', '1-0', 1), b: g('b', 'c', '1-0', 2), c: g('c', 'd', '1-0', 3) }, L = () => leiter(berechne(games), 100);
+  assert.deepEqual(L().liste, ['a', 'b', 'c', 'd']);
+  games.d = g('b', 'd', '0-1', 4); assert.deepEqual(L().liste, ['a', 'd', 'b', 'c']); assert.deepEqual(L().wechsel.d, { p: 'd', opfer: 'b', von: 4, auf: 2 });
+  games.e = g('a', 'c', '1/2-1/2', 5); games.f = g('a', 'c', '1-0', 6); assert.deepEqual(L().liste, ['a', 'd', 'b', 'c']);
+  games.g = g('neu', 'a', '1-0', 7); assert.deepEqual(L().liste, ['neu', 'a', 'd', 'b', 'c']); assert.deepEqual(L().thron.map(x => [x.p, x.von, x.bis, x.vorher]), [['a', 1, 7, null], ['neu', 7, null, 'a']]);
+  assert.equal(L().wechsel.g.von, null);
 });
-test('Meister nur für abgeschlossene Monate und ab 3 Partien', () => {
-  const games = { a: g('x', 'y', '1-0', '2026-10-01T12:00:00Z'), b: g('x', 'y', '1-0', '2026-10-02T12:00:00Z'), c: g('x', 'z', '1-0', '2026-10-03T12:00:00Z'), d: g('z', 'y', '1-0', '2026-11-03T12:00:00Z') };
-  assert.deepEqual(meister(berechne(games), T('2026-11-20T12:00:00Z')).map(m => [m.monat, m.sieger]), [['2026-10', ['x']]]);
-  assert.deepEqual(meister(berechne(games), T('2026-12-20T12:00:00Z')).map(m => m.monat), ['2026-10']);
+test('Thron: 14 Tage Pause kosten ihn, aber nur wenn der Zweite gespielt hat', () => {
+  const games = { a: g('a', 'b', '1-0', TAG) };
+  assert.equal(leiter(berechne(games), 90 * TAG).liste[0], 'a'); // beide pausieren
+  games.b = g('b', 'c', '1-0', 5 * TAG);
+  assert.equal(leiter(berechne(games), 14.9 * TAG).liste[0], 'a'); assert.equal(leiter(berechne(games), 14.9 * TAG).faellig, 15 * TAG);
+  const L = leiter(berechne(games), 200 * TAG); assert.deepEqual(L.liste, ['b', 'a', 'c']); assert.equal(L.thron.length, 2); assert.equal(L.thron[1].von, 15 * TAG); assert.equal(L.thron[1].id, null);
+});
+test('Monatspokal bekommt, wer am längsten auf dem Thron saß', () => {
+  const games = { a: g('x', 'y', '1-0', '2026-10-05T12:00:00Z'), b: g('y', 'x', '1-0', '2026-10-30T12:00:00Z'), c: g('z', 'y', '1-0', '2026-11-29T12:00:00Z'), d: g('y', 'x', '1-0', '2026-11-10T12:00:00Z') };
+  const jetzt = T('2026-12-02T12:00:00Z'), L = leiter(berechne(games), jetzt);
+  assert.deepEqual(meister(L, jetzt).map(m => [m.monat, m.p]), [['2026-11', 'y'], ['2026-10', 'x']]);
+  assert.deepEqual(thronzeit(L, '2026-12', jetzt), [{ p: 'z', ms: jetzt - T('2026-11-30T23:00:00Z') }]);
+  assert.ok(erfolge('z', berechne(games), {}, L, jetzt).includes('thron')); assert.ok(!erfolge('x', berechne(games), {}, L, jetzt).includes('thron'));
 });
 test('Turnier: erste Partie nach dem Start zählt, Sieger erst wenn alle gespielt haben', () => {
   const t = { start: 100, dabei: { a: true, b: true, c: true } };
