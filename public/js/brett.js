@@ -23,7 +23,7 @@ export function miniBrett(fen, flip) {
 }
 
 export function brett(el, onZug, fx) {
-  let st = null, wahl = null, zieh = null, vorher = '', gezogen = false, ankunft = null, ankunftUhr; // ankunft: Feld, dessen Markierung wartet, bis die Figur dort landet
+  let st = null, wahl = null, zieh = null, vorher = '', gezogen = false, ankunft = null, ankunftUhr, fall = null, fallUhr = [], band = null; // ankunft: Feld, dessen Markierung wartet, bis die Figur dort landet; fall: der mattgesetzte König 'steht' noch, 'faellt' oder liegt (null)
   el.className = 'brett'; el.innerHTML = Array.from({ length: 64 }, () => '<button type="button"></button>').join('');
   const felder = [...el.children];
   el.insertAdjacentHTML('beforeend', '<svg class="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>');
@@ -36,15 +36,23 @@ export function brett(el, onZug, fx) {
     felder.forEach((b, i) => {
       const f = FELD(i, st.flip), p = m[f], x = i & 7, y = i >> 3;
       b.dataset.f = f;
-      b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && f !== ankunft && 'letzt', f === wahl && 'wahl', p && st.schach === p && !ankunft && 'schach', st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
+      b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && f !== ankunft && 'letzt', f === wahl && 'wahl', p && st.schach === p && !ankunft && 'schach', st.matt && st.schach === p && fall !== 'steht' && (fall ? 'matt faellt' : 'matt'), st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
         zs.some(z => z.to === f) && (p ? 'schlag' : 'ziel'), ziele(f).length && 'kann'].filter(Boolean).join(' ');
-      b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}` : ''));
+      b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}${st.matt && st.schach === p ? ', schachmatt' : ''}` : ''));
       const html = (p ? figur(p[0], p[1], st.gold?.has(f)) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
       if (b._h !== html) {
         b.innerHTML = html; b._h = html;
         const s = b.querySelector('.schein i'); if (s) s.style.animationDelay = `${((x + y) * .1 - performance.now() / 1e3 % TAKT).toFixed(2)}s`; // als Welle übers Brett, auch nach einem Zug im Takt
       }
     });
+  }
+  // Schachmatt: Der Zug landet, der König kippt um und bleibt liegen, dazu kurz der Schriftzug auf der freien Bretthälfte
+  function mattEnde() { fallUhr.forEach(clearTimeout); fallUhr = []; band?.remove(); band = null; fall = null; }
+  function mattZeigen(bewegt) {
+    const kf = felder.findIndex(b => ausFen(st.fen)[b.dataset.f] === st.schach), b = band = document.createElement('div'), t = document.createElement('b'), u = document.createElement('span');
+    b.className = `mattband${kf < 32 ? ' tief' : ''}`; b.setAttribute('role', 'status'); t.textContent = 'Schachmatt'; u.textContent = typeof st.matt === 'string' ? st.matt : ''; b.append(t, u); el.append(b);
+    const los = bewegt ? 650 : 0; if (bewegt) { fall = 'steht'; fallUhr.push(setTimeout(() => { fall = 'faellt'; zeichne(); }, los), setTimeout(() => { fall = null; zeichne(); }, los + 1300)); }
+    fallUhr.push(setTimeout(() => b.classList.add('da'), los + (bewegt ? 750 : 0)), setTimeout(() => { b.remove(); if (band === b) band = null; }, los + 3900));
   }
   // Pfeile der Analyse: [von, nach, Art]
   function male() {
@@ -101,7 +109,9 @@ export function brett(el, onZug, fx) {
     const opferFeld = () => { const [v, n] = neu.letzter, p = alt[v]; return !p ? null : alt[n] && alt[n][0] !== p[0] ? n : p[1] === 'p' && v[0] !== n[0] && !alt[n] ? n[0] + v[1] : null; };
     const of = alt && opferFeld(), geist = of && feldEl(of)?.querySelector('.fig')?.cloneNode(true);
     if (st?.fen !== neu.fen) { clearTimeout(ankunftUhr); ankunft = wechsel && !gezogen && fx && fx.stufe() !== 'aus' && alt[neu.letzter[0]] ? neu.letzter[1] : null; }
-    st = neu; vorher = neu.fen; zeichne(); male();
+    if (st?.fen !== neu.fen) mattEnde();
+    const frisch = wechsel && neu.matt && neu.schach && alt[neu.letzter[0]]; st = neu; vorher = neu.fen; if (frisch) mattZeigen(!!fx && fx.stufe() !== 'aus');
+    zeichne(); male();
     if (wechsel && fx && fx.stufe() !== 'aus') {
       const [von, nach] = neu.letzter, mitte = f => { const r = feldEl(f).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, g: r.width }; };
       const a = mitte(von), b = mitte(nach), dx = a.x - b.x, dy = a.y - b.y, fig = feldEl(nach).querySelector('.fig');

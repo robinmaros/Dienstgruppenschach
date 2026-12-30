@@ -384,7 +384,7 @@ const akt = {
   async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
   aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
   tour,
-  mattspielen() { probe({ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', letzter: null, still: true, zuege: [] }); probe({ fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', letzter: ['h5', 'f7'], schach: 'bk', ende: true, zuege: [] }); },
+  mattspielen() { probe({ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', letzter: null, still: true, zuege: [] }); probe({ fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', letzter: ['h5', 'f7'], schach: 'bk', ende: true, matt: 'Weiß gewinnt', zuege: [] }); },
   vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
   leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
   ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
@@ -733,7 +733,7 @@ function tour() {
 function tourBrett() {
   const erg = $('#terg'), stelle = brett($('#tbrett'), ([z]) => {
     const c = new Chess(TOURFEN); c.move(z); ton(330);
-    const matt = c.isCheckmate(); stelle({ fen: c.fen(), letzter: [z.from, z.to], schach: c.isCheck() ? 'bk' : null, zuege: [], still: true });
+    const matt = c.isCheckmate(); stelle({ fen: c.fen(), letzter: [z.from, z.to], schach: c.isCheck() ? 'bk' : null, matt, zuege: [], still: true });
     if (matt) { ton(523, 659, 784); erg.className = 'gut'; erg.textContent = 'Schachmatt! Genau so geht’s.'; }
     else { erg.className = ''; erg.textContent = 'Der Zug geht, ist aber noch kein Matt. Die Dame kann den Bauern vor dem König schlagen.'; setTimeout(() => { if (erg.isConnected) anfang(); }, 1300); }
   }), anfang = () => stelle({ fen: TOURFEN, letzter: null, still: true, zuege: new Chess(TOURFEN).moves({ verbose: true }) });
@@ -745,7 +745,7 @@ const feiern = []; let feierUhr = 0;
 function feiere(zeig, warte = 0) { feiern.push(zeig); clearTimeout(feierUhr); feierUhr = setTimeout(feierWeiter, warte); }
 function feierWeiter() {
   clearTimeout(feierUhr); if (!ich) return void (feiern.length = 0); if (!feiern.length) return;
-  const g = offen && hole(offen); if (dlg.open || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
+  const g = offen && hole(offen); if (dlg.open || $('#brett .mattband') || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
   feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
 }
 // ---------- Neuigkeiten: zeigt jedem, was seit seinem letzten Besuch dazugekommen ist ----------
@@ -1083,7 +1083,7 @@ function spielBild() {
   const a = !live && analysen.get(aKey(g))?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
   const vs = vorschlagJetzt(id, g), rat = vs ? vs.z.from + vs.z.to : live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
-  setBrett({ gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
+  setBrett({ gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, matt: !seh && c.isCheckmate() && `${name(c.turn() === 'w' ? g.b : g.w)} gewinnt`, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
     schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
