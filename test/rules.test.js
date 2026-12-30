@@ -88,6 +88,13 @@ test('Regeln', async t => {
     await c.up({ 'games/r': { ...g, status: 'done' } });
     await nein(b.up({ 'games/r': null })); await a.up({ 'games/r': null });
   });
+  await t.test('Turnier, Push und Reaktionen liegen geschützt beim jeweiligen Spieler', async () => {
+    await a.up({ 'players/anna/turnier/t1': { name: 'T', status: 'offen', neu: TS() }, 'players/anna/push': { url: 'https://x.workers.dev/', pub: 'p', priv: 'q' } });
+    await b.up({ 'players/ben/dabei/t1': true, 'players/ben/geraete/g1': { e: 'https://fcm.googleapis.com/x', p: 'p', a: 'a' }, 'players/ben/reakt': { g: 'o1', e: '👏', t: TS() } });
+    await nein(b.up({ 'players/anna/turnier/t1/status': 'laeuft' }), 'fremdes Turnier starten'); await nein(b.up({ 'players/cem/dabei/t1': true }), 'andere anmelden');
+    await nein(b.up({ 'players/anna/push/url': 'https://boese.example/' }), 'Weiterleiter umbiegen'); await nein(c.up({ 'players/ben/geraete/g1': null }), 'fremdes Gerät löschen');
+    const fremd = await geraet(); await nein(fremd.get('players/anna/push'), 'Schlüssel ohne Gruppencode lesen');
+  });
   await t.test('PIN zurücksetzen', async () => {
     await a.up({ 'pins/ben': null }); await nein(b.up({ 'players/ben/name': 'Ben' }), 'alte Sitzung gilt weiter');
     await b.up({ 'pins/ben': P('7') }); await b.up({ ['sessions/' + b.uid]: { pid: 'ben', pin: P('7') } });

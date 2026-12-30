@@ -23,6 +23,8 @@ export function brett(el, onZug, fx) {
   let st = null, wahl = null, zieh = null, vorher = '', gezogen = false;
   el.className = 'brett'; el.innerHTML = Array.from({ length: 64 }, () => '<button type="button"></button>').join('');
   const felder = [...el.children];
+  el.insertAdjacentHTML('beforeend', '<svg class="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>');
+  const pfeile = el.lastChild;
   const ziele = v => (st.zuege || []).filter(z => z.from === v);
   const feldEl = f => felder.find(b => b.dataset.f === f);
 
@@ -37,6 +39,14 @@ export function brett(el, onZug, fx) {
       const html = (p ? figur(p[0], p[1]) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
       if (b._h !== html) { b.innerHTML = html; b._h = html; }
     });
+  }
+  // Pfeile der Analyse: [von, nach, Art]
+  function male() {
+    const m = f => { const x = f.charCodeAt(0) - 97, y = 8 - f[1]; return st.flip ? [7.5 - x, 7.5 - y] : [x + .5, y + .5]; };
+    pfeile.innerHTML = (st.pfeile || []).map(([v, n, art]) => {
+      const [a, b] = m(v), [c, d] = m(n), l = Math.hypot(c - a, d - b), x = (c - a) / l, y = (d - b) / l, p = (t, q) => `${(a + x * t - y * q).toFixed(2)},${(b + y * t + x * q).toFixed(2)}`;
+      return `<polygon class="${art}" points="${[p(.2, -.09), p(l - .42, -.09), p(l - .42, -.25), p(l, 0), p(l - .42, .25), p(l - .42, .09), p(.2, .09)].join(' ')}"/>`;
+    }).join('');
   }
   function versuch(von, nach) {
     const zs = ziele(von).filter(z => z.to === nach);
@@ -84,7 +94,7 @@ export function brett(el, onZug, fx) {
     // Feld der geschlagenen Figur, auch en passant
     const opferFeld = () => { const [v, n] = neu.letzter, p = alt[v]; return !p ? null : alt[n] && alt[n][0] !== p[0] ? n : p[1] === 'p' && v[0] !== n[0] && !alt[n] ? n[0] + v[1] : null; };
     const of = alt && opferFeld(), geist = of && feldEl(of)?.querySelector('.fig')?.cloneNode(true);
-    st = neu; vorher = neu.fen; zeichne();
+    st = neu; vorher = neu.fen; zeichne(); male();
     if (wechsel && fx && fx.stufe() !== 'aus') {
       const [von, nach] = neu.letzter, mitte = f => { const r = feldEl(f).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, g: r.width }; };
       const a = mitte(von), b = mitte(nach), dx = a.x - b.x, dy = a.y - b.y, fig = feldEl(nach).querySelector('.fig');

@@ -9,6 +9,10 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Üben gegen den Bot** in vier Stärken. Zählt nicht und bleibt auf dem Gerät, außer man teilt das Ergebnis (`players/<name>/bot`).
 - **Designs pro Person:** 8 Farben, 4 Materialien, 7 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
+- **Monatswertung und Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 14 Erfolge (`public/js/ehren.js`)
+- **Partie-Analyse:** Der Bot zeigt den entscheidenden Fehler und den besseren Zug, gerechnet auf dem eigenen Gerät
+- **Reaktionen** während der Partie
+- **Benachrichtigungen** bei geschlossener App, sobald der Verwalter den Weiterleiter eingerichtet hat
 
 ## Elo
 
@@ -18,7 +22,16 @@ bestätigten Partien berechnet (`public/js/elo.js`). Wird eine Partie gelöscht,
 ## Verwalter
 
 Die erste Person, die sich anmeldet, wird Verwalter. Auf den Profilseiten kann sie PINs zurücksetzen und Spieler ausblenden,
-in den Partien Ergebnisse löschen oder bestätigen.
+in den Partien Ergebnisse löschen oder bestätigen, Turniere anlegen und auf dem eigenen Profil eine Sicherung herunterladen.
+Die Sicherung enthält Spieler und Partien, aber keine PINs, keinen Gruppencode und keine Push-Zugänge. Zurückspielen geht in der
+Firebase-Konsole: die Abschnitte `players` und `games` der Datei jeweils beim gleichnamigen Knoten importieren.
+
+## Benachrichtigungen
+
+Browser dürfen die Push-Server nicht direkt ansprechen. Deshalb reicht ein kleiner Cloudflare Worker (`push-dienst/`) die Nachrichten
+durch. Verschlüsselt und signiert wird in der App (`public/js/push.js`), der Worker kann nichts mitlesen. Eingerichtet wird er auf dem
+Profil des Verwalters. Die Schlüssel entstehen dabei in der App und liegen unter `players/<Verwalter>/push`, lesbar nur für
+Mitglieder der Gruppe. Geräte liegen unter `players/<name>/geraete`. Wer das Repo kopiert, passt `APP` in `push-dienst/wrangler.jsonc` an.
 
 ## Aufbau
 
@@ -33,10 +46,11 @@ Solange in `public/config.js` `null` steht, läuft eine Demo ohne Datenbank.
 | Animationen | `public/js/effekte.js` |
 | Materialfiguren | `tools/figuren2d.js` → `public/bilder/figuren` |
 | Bot | `public/js/engine.js` (Suche), `public/js/bot.js` (Hintergrundprozess) |
+| Analyse / Wertungen / Push | `public/js/analyse.js` / `public/js/ehren.js` / `public/js/push.js`, `push-dienst/` |
 | Datenbank / Demo | `public/js/store.js` / `public/js/demo.js` |
 | Sicherheitsregeln (Quelle) | `tools/rules.js`, danach `npm run build:rules` |
 
-Tests: `npm test` (Elo, Bot), `npm run test:rules` (Regeln im Firebase-Emulator, braucht Java 21).
+Tests: `npm test` (Elo, Bot, Wertungen, Push), `npm run test:rules` (Regeln im Firebase-Emulator, braucht Java 21).
 
 Schachregeln: [chess.js](https://github.com/jhlywa/chess.js) (BSD-2). Figuren: Cburnett u. a., Wikimedia Commons, CC BY-SA 3.0,
 angepasst von shaack; der Springer der übrigen Sätze ist davon abgeleitet. Alle anderen Figuren und Hintergründe sind eigene Zeichnungen.

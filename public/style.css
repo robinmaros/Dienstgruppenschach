@@ -61,7 +61,7 @@ nav em{font:600 13px/20px Barlow;min-width:20px;text-align:center;padding:0 5px;
 @media(max-width:480px){.rang .form{display:none}}
 .partien li{border-bottom:1px solid var(--linie)}.partien a{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:2px 14px;align-items:center;padding:12px 4px;color:inherit;text-decoration:none}
 .paar{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.paar.re{flex-direction:row-reverse}.paar b{font-weight:400;overflow-wrap:anywhere}.paar .sieg{font-weight:600}.partien strong{font-size:24px;white-space:nowrap}.info{grid-column:1/-1;text-align:center}
-.profil{margin-bottom:16px;display:flex;align-items:end;justify-content:space-between;gap:16px;background:var(--gr);color:#fff;border-radius:12px;padding:20px}.profil h1{margin-bottom:8px}.profil p{margin:0}.profil strong{font-size:clamp(48px,11vw,84px);line-height:.95}
+.profil{margin-bottom:16px;display:flex;align-items:end;justify-content:space-between;gap:16px;background:var(--gr);color:#fff;border-radius:12px;padding:20px}.profil h1{margin-bottom:8px}.profil p{margin:0}.profil strong{flex:none;font-size:clamp(48px,11vw,84px);line-height:.95}
 .kurve{margin:16px 0}.kurve svg{width:100%;height:150px;display:block}.kurve polyline{fill:none;stroke:var(--gr2);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}.kurve polygon{fill:var(--fl)}.kurve figcaption{display:flex;justify-content:space-between;font-size:15px;color:var(--leise);padding-top:6px}
 .echt{display:flex;align-items:center;justify-content:space-around;gap:12px;background:var(--gr2);color:#fff;border-radius:12px;padding:20px;margin-bottom:16px;text-align:center}.echt div{flex:1}.echt .fig{width:90px;height:90px;margin:auto}.echt b,.echt small{display:block;color:#fff;overflow-wrap:anywhere}.echt strong{font-size:52px;white-space:nowrap}
 
@@ -137,3 +137,21 @@ h3{font:600 17px Barlow,sans-serif;margin:18px 0 8px}
 /* Bildwelten schimmern leicht durch die Flächen */
 html:not([data-grund=keiner]) :is(.liste,.partien,.rang,.leer,.kurve,.ruf){background:color-mix(in srgb,var(--fl) 88%,transparent)}
 html:not([data-grund=keiner]) .liste:has(>.ruf){background:none}
+/* Wertungen, Turnier, Pokale, Erfolge */
+.reiter{display:flex;gap:6px;margin-bottom:18px}.reiter a{flex:1;text-align:center;padding:11px 12px;border-radius:8px;border:1.5px solid var(--linie);background:var(--fl);color:var(--ink);text-decoration:none}.reiter [aria-current]{background:var(--gr);border-color:var(--gr);color:#fff;font-weight:600}
+a.b{display:inline-block;text-decoration:none;text-align:center}a.b.voll{color:#fff}.liste li>a.b{flex:none;padding:12px 16px}
+.pokal{width:26px;height:26px;fill:#c8921a;vertical-align:-5px;margin-left:6px;flex:none}.pokal.turnier{fill:#5f86b8}
+.erster .pokal{width:32px;height:32px;fill:#f2c14e}.liste .pokal{margin:0}
+.pokale{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}.pokale li{background:var(--fl);border-radius:10px;padding:14px;text-align:center;flex:0 1 150px}.pokale .pokal{display:block;width:48px;height:48px;margin:0 auto 6px}.pokale b,.pokale small{display:block}
+.erfolge{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:8px}.erfolge li{border:1.5px dashed var(--linie);background:var(--fl);border-radius:10px;padding:10px 12px;color:var(--leise)}.erfolge .hat{border:1.5px solid var(--gr2);color:var(--ink)}.erfolge b,.erfolge small{display:block}h2 small{font-weight:400}
+.turnier{margin-bottom:36px}.turnier h2{margin-top:0}.turnier .sieger{font-size:20px}.turnier .sieger .pokal{width:40px;height:40px;margin:0 8px 0 0;vertical-align:-12px}.turnier .reihe{margin-top:12px}
+progress{width:100%;height:10px;accent-color:var(--gr2);display:block}
+.bil{display:block}.schritte{padding-left:22px}.schritte li{margin-bottom:12px}
+/* Reaktionen und Analyse */
+#reakt{display:flex;gap:4px;justify-content:space-between}#reakt:empty,#analyse:empty{display:none}#reakt button{flex:1;font-size:24px;line-height:1;min-height:46px;border:0;border-radius:8px;background:var(--fl);cursor:pointer;padding:0}#reakt button:active{transform:scale(.9)}
+.reaktion{position:fixed;z-index:30;font-size:72px;line-height:1;pointer-events:none;filter:drop-shadow(0 4px 10px #0007)}
+.brett .pfeile{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}.pfeile .schlecht{fill:#d2341cd9}.pfeile .gut{fill:#16a34ae0}
+#analyse{background:var(--fl);border-radius:10px;padding:14px}#analyse h2{margin:0 0 8px}#analyse .b{margin:0 0 10px}#analyse p{margin:0 0 6px}#analyse .chips{margin:10px 0}#analyse .chips button{background:var(--auf,#fff)}#analyse .chips [aria-pressed=true]{background:var(--gr)}
+.fehlerkarte{margin-bottom:10px}.fehlerkarte span{font-weight:600;white-space:nowrap;border-radius:5px;padding:1px 6px;color:#fff}.fehlerkarte .schlecht{background:#b92c17}.fehlerkarte .gut{background:#12823b}
+.lage{width:100%;height:70px;display:block;border-radius:6px;cursor:pointer}.lage .s{fill:#2b2f2d}.lage .w{fill:#f1f1ea}.lage line{stroke:#8a938e;stroke-width:1;vector-effect:non-scaling-stroke}.lage .hier{stroke:#e0452a;stroke-width:2.5}
+#zuege sup{color:var(--rot);font-weight:600;line-height:0}#zuege [aria-current] sup{color:#fff}

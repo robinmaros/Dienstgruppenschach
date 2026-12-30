@@ -4,6 +4,9 @@ import { berechne, START } from './elo.js';
 import { brett, miniBrett, figur } from './brett.js';
 import * as De from './design.js';
 import * as Fx from './effekte.js';
+import * as Eh from './ehren.js';
+import * as Pu from './push.js';
+import { auswerten, inWorten } from './analyse.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -80,6 +83,24 @@ async function teile(text, hash = '') {
   catch (e) { if (e.name !== 'AbortError') toast('Teilen ist hier nicht möglich.'); }
 }
 
+// ---------- Benachrichtigungen ----------
+// Zugangsdaten zum Weiterleiter liegen beim Verwalter, jedes Gerät meldet sich beim eigenen Spieler an
+const dienst = () => S.players[S.admin]?.push;
+const geraetId = () => { let g = merke.get('geraet'); if (!g) merke.set('geraet', g = neueId()); return g; };
+const meinGeraet = () => S.players[ich]?.geraete?.[geraetId()];
+const geraeteVon = p => Object.values(S.players[p]?.geraete || {}).filter(g => g?.e);
+async function sag(leute, titel, text, hash = 'spielen', marke = hash) {
+  const d = dienst(), an = [].concat(leute).filter(p => p !== ich && !S.players[p]?.off).flatMap(geraeteVon);
+  if (!d || !an.length) return false;
+  try { return (await Pu.sende(d, an, { titel, text, hash, marke })).some(x => x >= 200 && x < 300); } catch (e) { console.warn('Benachrichtigung', e); return false; }
+}
+// Beim Start: Anmeldung auffrischen, falls der Browser die Adresse gewechselt hat
+async function pushPflege() {
+  const d = dienst(), g = meinGeraet();
+  if (!d || !g || !Pu.kann() || Notification.permission !== 'granted') return;
+  try { const n = await Pu.anmelden(d.pub); if (n.e !== g.e || n.p !== g.p || n.a !== g.a) await store.update({ [`players/${ich}/geraete/${geraetId()}`]: n }); } catch (e) { console.warn(e); }
+}
+
 // ---------- Uhr ----------
 const farbe = (g, p) => g.w === p ? 'w' : 'b';
 function rest(g, f) {
@@ -122,8 +143,11 @@ async function ziehe(z) {
   if (id === 'bot') { botSetze(neu); return botDran(); }
   if (g.tc && g.n >= 2) { const f = farbe(g, ich), t = rest(g, f); if (t <= 0) return; neu[f + 't'] = Math.round(t) + g.inc; }
   if (g.draw && g.draw !== ich) delete neu.draw;
-  tu({ ['games/' + id]: neu });
+  tu({ ['games/' + id]: neu }).then(ok => ok && sag(gegner(g), ...neu.status === 'done'
+    ? [neu.why === 'matt' ? 'Schachmatt' : 'Partie beendet', neu.why === 'matt' ? `${name(ich)} hat gewonnen: ${deutsch(z.san)}.` : `Remis gegen ${name(ich)}.`]
+    : ['Du bist dran', `${name(ich)} hat gezogen: ${deutsch(z.san)}${neu.draw === ich ? ' und bietet Remis an' : ''}.`], 'spiel-' + id));
 }
+const DE = { K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S' }, deutsch = san => san.replace(/[KQRBN]/g, x => DE[x]);
 
 // ---------- Bot: läuft nur auf diesem Gerät und kommt nie in die Datenbank, außer man teilt das Ergebnis ----------
 let bot = null, arbeiter, botAuftrag = 0;
@@ -194,37 +218,44 @@ const akt = {
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const d = new FormData(e.target), z = ZEITEN[d.get('t')], to = d.get('p'); merke.set('zeit', d.get('t')); dlg.close();
       if (await tu({ ['offers/' + neueId()]: { from: ich, to, col: d.get('c'), tc: z[0] * 6e4, inc: z[1] * 1e3, ts: store.TS } }))
+{
+        sag(to === '*' ? aktive() : to, 'Herausforderung', `${name(ich)} fordert ${to === '*' ? 'alle' : 'dich'} zum Schach heraus.`, 'spielen', 'ruf');
         toast(to === '*' ? 'Herausforderung an alle gesendet.' : `${name(to)} ist herausgefordert.`, 'Bescheid geben', () => teile(`${name(ich)} fordert ${to === '*' ? 'euch' : 'dich'} zum Schach heraus!`));
+      }
     };
   },
   annehmen(id) {
     const o = S.offers[id]; if (!o) return;
     const w = o.col === 'w' || (o.col === 'r' && Math.random() < .5) ? o.from : ich;
     return tu({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS } })
-      .then(ok => { if (ok) location.hash = 'spiel-' + id; });
+      .then(ok => { if (!ok) return; sag(o.from, 'Herausforderung angenommen', w === ich ? `${name(ich)} hat Weiß und beginnt.` : 'Du hast Weiß und beginnst.', 'spiel-' + id); location.hash = 'spiel-' + id; });
   },
   weg: id => tu({ ['offers/' + id]: null }, S.offers[id]?.from === ich ? 'Zurückgezogen.' : 'Abgelehnt.'),
   eintragen(p) {
     zeigeDlg(`<form><h2>Ergebnis eintragen</h2>${gegnerWahl(p)}<fieldset><legend>Wie ging es aus?</legend>${wahl('e', [['s', 'Gewonnen'], ['u', 'Remis'], ['n', 'Verloren']], 's')}</fieldset><fieldset><legend>Du hattest</legend>${wahl('c', [['w', 'Weiß'], ['b', 'Schwarz']], 'w')}</fieldset><p class="klein">Das Ergebnis zählt, sobald dein Gegner es in der App bestätigt.</p><button class="b voll breit">Eintragen</button></form>`);
     dlg.querySelector('form').onsubmit = e => {
       e.preventDefault(); const d = new FormData(e.target), g = d.get('p'), c = d.get('c'), r = d.get('e'); dlg.close();
-      tu({ ['games/' + neueId()]: { kind: 'real', status: 'pending', w: c === 'w' ? ich : g, b: c === 'w' ? g : ich, by: ich, res: r === 'u' ? '1/2-1/2' : (r === 's') === (c === 'w') ? '1-0' : '0-1', end: store.TS } }, `Eingetragen. ${name(g)} muss noch bestätigen.`);
+      tu({ ['games/' + neueId()]: { kind: 'real', status: 'pending', w: c === 'w' ? ich : g, b: c === 'w' ? g : ich, by: ich, res: r === 'u' ? '1/2-1/2' : (r === 's') === (c === 'w') ? '1-0' : '0-1', end: store.TS } }, `Eingetragen. ${name(g)} muss noch bestätigen.`).then(ok => ok && sag(g, 'Ergebnis bestätigen', `${name(ich)} hat eine Partie gegen dich eingetragen.`));
     };
   },
   bestaetigen: id => tu({ ['games/' + id]: { ...S.games[id], status: 'done' } }, 'Bestätigt, die Rangliste ist aktualisiert.'),
   async verwerfen(id) { if (await frage(S.games[id].by === ich ? 'Eintrag zurückziehen?' : 'Dieses Ergebnis ablehnen?', S.games[id].by === ich ? 'Zurückziehen' : 'Ablehnen', true)) tu({ ['games/' + id]: null }, 'Entfernt.'); },
-  async aufgeben() { const id = offen; if (await frage('Partie aufgeben?', 'Aufgeben', true)) { if (id === 'bot') { if (bot.status === 'live') { botAuftrag++; botSetze({ ...bot, status: 'done', why: 'aufgabe', res: bot.w === ich ? '0-1' : '1-0', end: Date.now() }); } return; } const g = S.games[id]; if (g?.status === 'live') tu({ ['games/' + id]: { ...g, status: 'done', why: 'aufgabe', res: g.w === ich ? '0-1' : '1-0', end: store.TS } }); } },
+  async aufgeben() { const id = offen; if (await frage('Partie aufgeben?', 'Aufgeben', true)) { if (id === 'bot') { if (bot.status === 'live') { botAuftrag++; botSetze({ ...bot, status: 'done', why: 'aufgabe', res: bot.w === ich ? '0-1' : '1-0', end: Date.now() }); } return; } const g = S.games[id]; if (g?.status === 'live') tu({ ['games/' + id]: { ...g, status: 'done', why: 'aufgabe', res: g.w === ich ? '0-1' : '1-0', end: store.TS } }).then(ok => ok && sag(gegner(g), 'Du hast gewonnen', `${name(ich)} hat aufgegeben.`, 'spiel-' + id)); } },
   async abbrechen() { const id = offen; if (await frage('Partie ohne Wertung abbrechen?', 'Partie abbrechen', true) && await tu({ ['games/' + id]: null }, 'Abgebrochen.')) location.hash = 'spielen'; },
   remis() {
-    const g = S.games[offen];
-    if (g.draw && g.draw !== ich) return tu({ ['games/' + offen]: { ...g, status: 'done', why: 'einigung', res: '1/2-1/2', end: store.TS } });
-    return tu({ ['games/' + offen]: { ...g, draw: ich } }, 'Remis angeboten.');
+    const g = S.games[offen], id = offen;
+    if (g.draw && g.draw !== ich) return tu({ ['games/' + offen]: { ...g, status: 'done', why: 'einigung', res: '1/2-1/2', end: store.TS } }).then(ok => ok && sag(gegner(g), 'Remis', `${name(ich)} hat dein Angebot angenommen.`, 'spiel-' + id));
+    return tu({ ['games/' + offen]: { ...g, draw: ich } }, 'Remis angeboten.').then(ok => ok && sag(gegner(g), 'Remisangebot', `${name(ich)} bietet Remis an.`, 'spiel-' + id));
   },
   sieg: () => zeitEnde(offen, S.games[offen]),
-  erinnern: () => teile('Du bist am Zug in unserer Schachpartie!', '#spiel-' + offen),
+  async erinnern() {
+    const id = offen, p = gegner(S.games[id]), da = dienst() && geraeteVon(p).length;
+    if (da) { toast('Wird gesendet …'); if (await sag(p, 'Du bist dran', `${name(ich)} wartet auf deinen Zug.`, 'spiel-' + id)) return toast(`${name(p)} wurde erinnert.`); }
+    return teile('Du bist am Zug in unserer Schachpartie!', '#spiel-' + id);
+  },
   revanche() {
     const g = S.games[offen], p = gegner(g);
-    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS } }, `Revanche an ${name(p)} gesendet.`);
+    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag(p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
   },
   ply(n) { const p = partie(hole(offen).moves).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
   drehen() { drehung = !drehung; spielBild(); },
@@ -240,12 +271,143 @@ const akt = {
   vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
   leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
   ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
-  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; abos.forEach(f => f()); abos = []; const p = ich; ich = null; gemeldet = null; await store.abmelden(p).catch(() => {}); login(); },
+  // Benachrichtigungen
+  async pushan() {
+    const d = dienst(); if (!d) return;
+    if (!Pu.kann()) return toast(Pu.apfel() ? 'Auf dem iPhone geht das nur in der App vom Home-Bildschirm: Teilen, dann „Zum Home-Bildschirm“.' : 'Dieser Browser kann keine Benachrichtigungen.', 'OK', () => {});
+    try {
+      if (await Notification.requestPermission() !== 'granted') return toast('Benachrichtigungen sind für diese Seite blockiert. Du kannst sie in den Browser-Einstellungen erlauben.', 'OK', () => {});
+      toast('Wird eingeschaltet …');
+      if (await tu({ [`players/${ich}/geraete/${geraetId()}`]: await Pu.anmelden(d.pub) })) toast('Benachrichtigungen sind an.', 'Test senden', akt.pushtest);
+    } catch (e) { console.warn(e); toast('Einschalten hat nicht geklappt. Bitte später noch einmal versuchen.'); }
+  },
+  async pushaus() { await Pu.abmelden().catch(() => {}); merke.set('pushspaeter', '1'); tu({ [`players/${ich}/geraete/${geraetId()}`]: null }, 'Benachrichtigungen sind auf diesem Gerät aus.'); },
+  pushspaeter() { merke.set('pushspaeter', '1'); render(); },
+  async pushtest() {
+    toast('Test kommt in 5 Sekunden. Schließ die App oder sperr das Handy.');
+    setTimeout(async () => { try { const [st] = await Pu.sende(dienst(), [meinGeraet()], { titel: 'Test', text: 'Benachrichtigungen funktionieren.', hash: 'spielen', marke: 'test' }); if (st >= 300) toast(`Der Push-Server hat abgelehnt (${st}).`); } catch (e) { console.warn(e); toast('Der Weiterleiter ist nicht erreichbar.'); } }, 5000);
+  },
+  pushsetup() {
+    const da = dienst();
+    zeigeDlg(`<form><h2>Benachrichtigungen einrichten</h2><p>Dafür braucht die App einen kleinen Weiterleiter. Er läuft kostenlos in deinem eigenen Cloudflare-Konto und kann die Nachrichten nicht lesen. Das machst du nur einmal.</p>
+      <ol class="schritte"><li>Tippe auf den Knopf, leg ein Cloudflare-Konto an oder melde dich an und verbinde GitHub. Dort entsteht dabei ein kleines neues Projekt „schach-push“.<a class="b voll breit" target="_blank" rel="noopener" href="https://deploy.workers.cloudflare.com/?url=https://github.com/robinmaros/dienstgruppenschach/tree/main/push-dienst">Weiterleiter anlegen</a></li>
+      <li>Ändere dort nichts und bestätige unten. Nach etwa einer Minute zeigt Cloudflare eine Adresse, die auf <b>workers.dev</b> endet.</li><li>Kopiere sie hier hinein:</li></ol>
+      <label class="feld">Adresse<input id="purl" required autocomplete="off" autocapitalize="off" inputmode="url" placeholder="schach-push.….workers.dev" value="${esc(da?.url || '')}"></label><p class="fehler" role="alert"></p><button class="b voll breit">Prüfen und speichern</button>${da ? '<button type="button" class="b breit" id="pweg">Für alle abschalten</button>' : ''}</form>`);
+    if (da) $('#pweg').onclick = () => { dlg.close(); tu({ [`players/${ich}/push`]: null }, 'Für alle abgeschaltet.'); };
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const f = dlg.querySelector('.fehler'); let url;
+      f.textContent = 'Prüfe …';
+      try { const u = new URL($('#purl').value.trim().replace(/^(?!https?:)/, 'https://')); if (u.protocol !== 'https:') throw 0; url = u.origin + '/'; await Pu.pruefeDienst(url); }
+      catch { f.textContent = 'Unter dieser Adresse antwortet der Weiterleiter nicht. Direkt nach dem Anlegen dauert es manchmal eine Minute.'; return; }
+      // Die Schlüssel bleiben beim Wechsel der Adresse gleich, sonst müssten sich alle neu anmelden
+      if (await tu({ [`players/${ich}/push`]: { ...(da ? { pub: da.pub, priv: da.priv } : await Pu.neueSchluessel()), url } })) { dlg.close(); toast('Eingerichtet. Jetzt auch auf diesem Gerät einschalten?', 'Einschalten', akt.pushan); }
+    };
+  },
+  // Verwalter: alles als Datei. PINs und Gruppencode sind für niemanden lesbar, Push-Zugänge gehören nicht in eine Datei
+  sicherung() {
+    const players = Object.fromEntries(Object.entries(S.players).map(([p, { geraete, push, reakt, ...x }]) => [p, x]));
+    const tag = new Date().toLocaleDateString('sv-SE'), text = JSON.stringify({ app: 'Dienstgruppenschach', erstellt: new Date().toISOString(), admin: S.admin, players, games: S.games }, null, 1);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `schach-sicherung-${tag}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+    merke.set('sicherung', Date.now()); toast(`Gesichert: ${Object.keys(players).length} Spieler, ${Object.keys(S.games).length} Partien.`); render();
+  },
+  // Turnier
+  turnierneu() {
+    zeigeDlg(`<form><h2>Neues Turnier</h2><label class="feld">Name<input name="n" required maxlength="40" autocomplete="off" value="Turnier ${esc(Eh.monatsname(Eh.monat(store.now())))}"></label><p class="klein">Jeder spielt einmal gegen jeden, online oder am Brett. Erst melden sich alle an, dann startest du.</p><button class="b voll breit">Anmeldung öffnen</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => { e.preventDefault(); const n = new FormData(e.target).get('n').trim(), id = neueId(); dlg.close();
+      if (n && await tu({ [`players/${ich}/turnier/${id}`]: { name: n, status: 'offen', neu: store.TS }, [`players/${ich}/dabei/${id}`]: true }, 'Die Anmeldung ist offen.')) sag(aktive(), 'Neues Turnier', `${n}: Jetzt anmelden.`, 'turnier'); };
+  },
+  mitmachen: id => tu({ [`players/${ich}/dabei/${id}`]: true }, 'Du bist dabei.'),
+  absagen: id => tu({ [`players/${ich}/dabei/${id}`]: null }, 'Abgemeldet.'),
+  async turnierstart(id) {
+    const t = turniere()[id], leute = gemeldetFuer(id); if (leute.length < 3) return toast('Es braucht mindestens 3 Teilnehmer.');
+    if (await frage(`Turnier mit ${leute.length} Teilnehmern starten? Danach kann niemand mehr dazukommen.`, 'Starten') && await tu({ [`players/${ich}/turnier/${id}`]: { ...t, status: 'laeuft', start: store.TS, dabei: Object.fromEntries(leute.map(p => [p, true])) } }, 'Das Turnier läuft.')) sag(leute, 'Turnier gestartet', `${t.name}: Du hast ${leute.length - 1} Partien vor dir.`, 'turnier');
+  },
+  async turnierende(id) { if (await frage('Turnier jetzt beenden? Nicht gespielte Partien zählen dann nicht.', 'Beenden')) tu({ [`players/${ich}/turnier/${id}`]: { ...turniere()[id], status: 'ende', ende: store.TS } }, 'Beendet.'); },
+  async turnierweg(id) { if (await frage('Turnier löschen? Die Partien selbst bleiben in der Rangliste.', 'Löschen', true)) tu({ [`players/${ich}/turnier/${id}`]: null }, 'Gelöscht.'); },
+  // Reaktionen
+  reakt(i) {
+    const e = REAKT[i]; if (!e || Date.now() - reaktZeit < 1500) return; reaktZeit = Date.now();
+    tu({ [`players/${ich}/reakt`]: { g: offen, e, t: store.TS } }); zeigeReakt(ich, e);
+  },
+  analyse() { analyseStart(offen); },
+  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; if (meinGeraet()) { await Pu.abmelden().catch(() => {}); await store.update({ [`players/${ich}/geraete/${geraetId()}`]: null }).catch(() => {}); } abos.forEach(f => f()); abos = []; const p = ich; ich = null; gemeldet = null; reaktDa = null; await store.abmelden(p).catch(() => {}); login(); },
 };
 function stilSetze(x) {
   De.setze(x); merke.set('stil', De.alsText()); render();
   store.update({ [`players/${ich}/stil`]: De.alsText() }).catch(() => {});
 }
+// ---------- Reaktionen ----------
+const REAKT = ['👏', '😱', '😂', '🤔', '🔥', '🤝'];
+let reaktZeit = 0, reaktDa = null;
+const darfReagieren = g => g.kind === 'online' && dabei(g) && (g.status === 'live' || store.now() - g.end < 36e5);
+function zeigeReakt(p, e) {
+  const g = hole(offen), leiste = g && (p === g[(g.b === ich) !== drehung ? 'b' : 'w'] ? $('#unten') : $('#oben')); if (!leiste) return;
+  const x = document.createElement('div'), r = leiste.getBoundingClientRect(), b = $('#brett').getBoundingClientRect(), hoch = leiste.id === 'unten' ? -1 : 1;
+  x.className = 'reaktion'; x.textContent = e; x.setAttribute('role', 'status'); x.setAttribute('aria-label', `${name(p)}: ${e}`);
+  x.style.left = `${b.x + b.width / 2}px`; x.style.top = `${r.y + r.height / 2}px`; document.body.append(x);
+  const ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches, m = 'translate(-50%,-50%) ';
+  x.animate([{ transform: m + 'scale(.2)', opacity: 0 }, { transform: `${m}translateY(${ruhig ? 0 : hoch * b.height * .3}px) scale(1.15)`, opacity: 1, offset: .25 }, { transform: `${m}translateY(${ruhig ? 0 : hoch * b.height * .36}px) scale(1)`, opacity: 1, offset: .75 }, { transform: `${m}translateY(${ruhig ? 0 : hoch * b.height * .5}px) scale(.8)`, opacity: 0 }], { duration: 2200, easing: 'ease-out' }).finished.finally(() => x.remove());
+}
+function reaktMelde() {
+  const neu = {}; for (const [p, x] of Object.entries(S.players)) if (x.reakt) neu[p] = x.reakt;
+  if (reaktDa) for (const [p, r] of Object.entries(neu)) {
+    if (p === ich || reaktDa[p]?.t === r.t || !REAKT.includes(r.e)) continue;
+    const g = S.games[r.g]; if (!g || (g.w !== p && g.b !== p)) continue;
+    if (offen === r.g) zeigeReakt(p, r.e); else if (dabei(g)) toast(`${name(p)}: ${r.e}`, 'Zur Partie', () => location.hash = 'spiel-' + r.g);
+  }
+  reaktDa = neu;
+}
+
+// ---------- Analyse: rechnet auf dem eigenen Gerät ----------
+const analysen = new Map(); let denker, denkId = 0;
+function analyseStart(id) {
+  const g = hole(id), P = partie(g.moves), zuege = g.moves.split(' '), n = zuege.length, a = { werte: [], beste: [], n, fertig: null };
+  for (const [k, x] of analysen) if (!x.fertig) analysen.delete(k);
+  analysen.set(g.moves, a); const auftrag = ++denkId;
+  const nimm = x => {
+    if (auftrag !== denkId) return; a.werte[x.i] = x.wert; a.beste[x.i] = x.best;
+    if (x.i === n) {
+      a.fertig = auswerten(a.werte, a.beste, zuege, g.res); denker?.terminate?.(); denker = null;
+      for (const f of a.fertig.fehler) { f.san = deutsch(P.zuege[f.zug].san); const c = new Chess(P.fens[f.zug]); f.sanBesser = deutsch(c.move({ from: f.besser.slice(0, 2), to: f.besser.slice(2, 4), promotion: f.besser[4] }).san); }
+      if (offen === id && a.fertig.entscheidend) ply = a.fertig.entscheidend.zug;
+    }
+    if (offen === id) x.i === n ? spielBild() : analyseBild(g);
+  };
+  const selbst = async () => { const { analysiere } = await import('./engine.js'); for (const x of analysiere(zuege, 120)) { if (auftrag !== denkId) return; nimm(x); await new Promise(r => setTimeout(r)); } };
+  denker?.terminate?.();
+  try { denker = new Worker(new URL('bot.js', import.meta.url), { type: 'module' }); denker.onmessage = e => nimm(e.data); denker.onerror = () => { denker = null; selbst(); }; denker.postMessage({ id: auftrag, moves: zuege, analyse: true }); } catch { selbst(); }
+  spielBild();
+}
+const zugNr = i => `${(i >> 1) + 1}${i % 2 ? '…' : '.'}`;
+function analyseBild(g) {
+  const el = $('#analyse'), a = g.status === 'done' && analysen.get(g.moves); if (!el) return;
+  if (!a) return void (el.innerHTML = '');
+  if (!a.fertig) return void (el.innerHTML = `<p>Der Bot prüft jeden Zug …</p><progress max="${a.n + 1}" value="${a.werte.length}"></progress>`);
+  const { fehler, entscheidend: x, kurve: k } = a.fertig, i = ply ?? a.n, wer_ = f => nm(g[f]), zahl = (f, art) => fehler.filter(y => y.f === f && y.art === art).length;
+  const jetzt = fehler.find(y => y.zug === i), pkt = k.map((v, j) => `${(j / a.n * 300).toFixed(1)},${(60 - v * 60).toFixed(1)}`).join(' ');
+  const karte = (y, titel) => `<div class="fehlerkarte"><b>${titel}</b><p>${wer_(y.f)} spielte <span class="schlecht">${zugNr(y.zug)} ${esc(y.san)}</span>. Besser war <span class="gut">${esc(y.sanBesser)}</span>.</p><p class="klein">Vorher: ${inWorten(y.vorher)}. Danach: ${inWorten(y.nachher)}.</p></div>`;
+  el.innerHTML = `<h2>Analyse</h2>${jetzt ? karte(jetzt, jetzt === x ? 'Der entscheidende Fehler' : jetzt.art === 'Ungenau' ? 'Ungenauer Zug' : jetzt.art) : x ? `<button class="b breit" data-a="ply" data-v="${x.zug}">Entscheidenden Fehler zeigen</button>` : `<p>${g.res === '1/2-1/2' ? 'Ausgeglichene Partie, niemand hat grob gepatzt.' : 'Kein grober Fehler. Die Partie ist langsam gekippt.'}</p>`}
+    <svg class="lage" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Verlauf der Gewinnaussichten, oben Weiß im Vorteil"><rect width="300" height="60" class="s"/><polygon class="w" points="0,60 ${pkt} 300,60"/><line x1="0" x2="300" y1="30" y2="30"/><line class="hier" x1="${i / a.n * 300}" x2="${i / a.n * 300}" y1="0" y2="60"/></svg>
+    ${fehler.length ? `<div class="chips">${fehler.map(y => `<button data-a="ply" data-v="${y.zug}" aria-pressed="${y.zug === i}" title="${y.art}">${zugNr(y.zug)} ${esc(y.san)}${y.zeichen}</button>`).join('')}</div>` : ''}
+    <p class="klein">${['w', 'b'].map(f => `${wer_(f)}: ${zahl(f, 'Patzer')} Patzer, ${zahl(f, 'Fehler')} Fehler, ${zahl(f, 'Ungenau')} ungenau`).join('<br>')}</p>`;
+  const lage = el.querySelector('.lage'); lage.onclick = e => { const r = lage.getBoundingClientRect(); akt.ply(Math.round((e.clientX - r.x) / r.width * a.n)); };
+}
+
+// ---------- Turniere: liegen beim Verwalter, die Anmeldung bei jedem selbst ----------
+const turniere = () => S.players[S.admin]?.turnier || {};
+const gemeldetFuer = id => aktive().filter(p => S.players[p].dabei?.[id]);
+// Alle Titel: { pid: [{ art, text }] }
+function titel() {
+  const t = {}, gib = (p, x) => (t[p] ??= []).push(x);
+  for (const [id, x] of Object.entries(turniere())) if (x.start) for (const p of Eh.turnierStand(x, W).sieger) gib(p, { art: 'turnier', text: x.name, id });
+  for (const m of Eh.meister(W, store.now())) for (const p of m.sieger) gib(p, { art: 'monat', text: Eh.monatsname(m.monat) });
+  return t;
+}
+const pokal = art => `<svg class="pokal ${art}" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5.6 5.6 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5.6 5.6 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z"/></svg>`;
+// Bilanz gegen eine Person aus meiner Sicht
+function bilanz(p) { const d = { s: 0, u: 0, n: 0 }; for (const [, g] of W.liste) if (dabei(g) && gegner(g) === p) d[{ Sieg: 's', Remis: 'u', Niederlage: 'n' }[ausgang(g, ich)]]++; return d; }
+const bilanzText = p => { const b = bilanz(p); return b.s + b.u + b.n ? `${b.s}:${b.n}${b.u ? `, ${b.u} Remis` : ''}` : ''; };
+
 let drehung = false;
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
@@ -269,6 +431,16 @@ const pending = () => Object.entries(S.games).filter(([, g]) => g.status === 'pe
 const anzahl = () => meine().filter(([, g]) => g.turn === ich).length + anMich().length + pending().filter(([, g]) => g.by !== ich).length;
 const ausgang = (g, p) => g.res === '1/2-1/2' ? 'Remis' : (g.res === '1-0') === (g.w === p) ? 'Sieg' : 'Niederlage';
 
+function hinweise() {
+  const l = [];
+  if (dienst() && !meinGeraet() && !merke.get('pushspaeter') && (Pu.kann() ? Notification.permission !== 'denied' : Pu.apfel())) l.push(`<li class="ruf"><div><b>Benachrichtigungen</b><p>Erfahre sofort, wenn du dran bist, auch bei geschlossener App.</p></div><div class="reihe"><button class="b" data-a="pushspaeter">Nicht jetzt</button><button class="b voll" data-a="pushan">Einschalten</button></div></li>`);
+  for (const [id, t] of Object.entries(turniere())) {
+    if (t.status === 'offen' && !S.players[ich]?.dabei?.[id]) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Jeder gegen jeden, ${gemeldetFuer(id).length} angemeldet</p></div><div class="reihe"><button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button></div></li>`);
+    if (t.status === 'laeuft' && t.dabei?.[ich]) { const n = Eh.turnierStand(t, W).paare.filter(p => !p.g && (p.a === ich || p.b === ich)).length; if (n) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Dir ${n === 1 ? 'fehlt noch 1 Partie' : `fehlen noch ${n} Partien`}</p></div><div class="reihe"><a class="b" href="#turnier">Zum Turnier</a></div></li>`); }
+  }
+  return l.length ? `<ul class="liste">${l.join('')}</ul>` : '';
+}
+
 function vSpielen() {
   const m = meine(), an = anMich(), von = vonMir(), pe = pending();
   const zuTun = [
@@ -282,24 +454,49 @@ function vSpielen() {
   const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
   return `<main class="zwei"><section>
     <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button><button class="b gross" data-a="bot">${bot?.status === 'live' ? 'Botpartie fortsetzen' : 'Gegen Bot üben'}</button></div>
-    ${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
+    ${hinweise()}${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
     <h2>Deine Partien</h2>
     ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(partie(g.moves).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>Zug ${Math.floor(g.n / 2) + 1}, ${wann(g.last)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
     ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur du als Verwalter siehst das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>Zug ${Math.floor(g.n / 2) + 1}</small></li>`).join('')}</ul>` : ''}
-  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${punkt(p)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b> <span class="z">${elo(p)}</span></a><button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
+  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${punkt(p)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b> <span class="z">${elo(p)}</span>${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
   <button class="b breit" data-a="einladen">Link teilen</button></section></main>`;
 }
 akt.einladen = () => teile('Komm in unser Dienstgruppenschach! Den Gruppencode bekommst du von mir.');
 
 const form = l => `<span class="form" aria-label="Letzte Partien: ${l.join(' ')}">${l.map(x => `<i class="${x}">${x}</i>`).join('')}</span>`;
+const reiter = h => `<div class="reiter" role="navigation" aria-label="Wertungen">${[['rangliste', 'Elo'], ['monat', 'Monat'], ['turnier', 'Turnier']].map(([k, t]) => `<a href="#${k}"${h === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+const suz = x => `${x.s} S, ${x.u} U, ${x.n} N`;
+function vMonat() {
+  const m = Eh.monat(store.now()), l = Eh.saison(W, m).filter(x => !S.players[x.p]?.off), alt = Eh.meister(W, store.now()), d = new Date(store.now()), rest = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate();
+  return `<main><h1>${esc(Eh.monatsname(m))}</h1>${reiter('monat')}<p>${rest ? `Noch ${rest} ${rest === 1 ? 'Tag' : 'Tage'}, dann` : 'Heute Nacht'} steht der Dienstgruppen-Meister fest. Jeden Monat starten alle wieder bei null.</p>
+    ${l.length ? `<ol class="rang">${l.map(x => `<li${x.p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(x.p)}"><span class="pl">${x.platz}</span><span class="wer"><b>${nm(x.p)}</b><small>${suz(x)}${x.spiele < Eh.MINDESTENS ? `, noch ${Eh.MINDESTENS - x.spiele} bis zur Wertung` : ''}</small></span><strong>${x.pkt}</strong></a></li>`).join('')}</ol>` : '<p class="leer">Diesen Monat wurde noch nicht gespielt.</p>'}
+    <p class="klein" style="margin-top:12px">Sieg 3, Remis 2, Niederlage 1 Punkt. Wer gegen jemanden mit mindestens 100 Elo mehr gewinnt oder Remis hält, bekommt 1 Punkt extra. Je Gegner zählen ${Eh.JE_GEGNER} Partien im Monat. Für den Titel braucht es ${Eh.MINDESTENS} Partien.</p>
+    ${alt.length ? `<h2>Bisherige Meister</h2><ul class="liste">${alt.map(a => `<li>${pokal('monat')}<div style="order:1"><b>${a.sieger.map(nm).join(' und ')}</b><p>${Eh.monatsname(a.monat)}, ${a.pkt} Punkte</p></div></li>`).join('')}</ul>` : ''}</main>`;
+}
+let paarAlle = false; akt.paaralle = () => { paarAlle = !paarAlle; render(); };
+const halb = x => String(x).replace(/^0\.5$/, '½').replace('.5', '½');
+function vTurnier() {
+  const admin = S.admin === ich, l = Object.entries(turniere()).sort(([, a], [, b]) => (a.status === 'ende') - (b.status === 'ende') || b.neu - a.neu);
+  return `<main><h1>Turnier</h1>${reiter('turnier')}${l.map(([id, t]) => {
+    if (t.status === 'offen') { const da = gemeldetFuer(id), mit = da.includes(ich); return `<section class="turnier"><h2>${esc(t.name)}</h2><p>Die Anmeldung läuft. Jeder spielt einmal gegen jeden.</p><p>${da.length ? `Dabei (${da.length}): ${da.map(nm).join(', ')}` : 'Noch niemand angemeldet.'}</p><div class="reihe links">${mit ? `<button class="b" data-a="absagen" data-v="${esc(id)}">Abmelden</button>` : `<button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button>`}${admin ? `<button class="b voll" data-a="turnierstart" data-v="${esc(id)}">Turnier starten</button><button class="b" data-a="turnierweg" data-v="${esc(id)}">Löschen</button>` : ''}</div></section>`; }
+    const s = Eh.turnierStand(t, W), mein = s.paare.filter(p => !p.g && (p.a === ich || p.b === ich)).map(p => p.a === ich ? p.b : p.a), offenP = s.paare.filter(p => !p.g && p.a !== ich && p.b !== ich), laeuft = p => Object.entries(S.games).find(([, g]) => g.status === 'live' && dabei(g) && gegner(g) === p && g.start >= t.start)?.[0];
+    return `<section class="turnier"><h2>${esc(t.name)}</h2>${s.sieger.length ? `<p class="sieger">${pokal('turnier')}<b>${s.sieger.map(nm).join(' und ')}</b> ${s.sieger.length > 1 ? 'gewinnen' : 'gewinnt'} das Turnier</p>` : s.fertig ? '<p>Beendet, ohne Sieger.</p>' : `<p>${s.paare.length - s.offen} von ${s.paare.length} Partien gespielt</p><progress max="${s.paare.length}" value="${s.paare.length - s.offen}"></progress>`}
+      <ol class="rang">${s.tabelle.map(x => `<li${x.p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(x.p)}"><span class="pl">${x.platz}</span><span class="wer"><b>${nm(x.p)}</b><small>${suz(x)}</small></span><strong>${halb(x.pkt)}</strong></a></li>`).join('')}</ol>
+      ${!s.fertig && mein.length ? `<h3>Deine offenen Partien</h3><ul class="liste">${mein.map(p => { const g = laeuft(p); return `<li><div><b>${nm(p)}</b></div>${g ? `<a class="b" href="#spiel-${esc(g)}">Läuft, zur Partie</a>` : `<button class="b" data-a="eintragen" data-v="${esc(p)}">Eintragen</button><button class="b voll" data-a="fordern" data-v="${esc(p)}">Fordern</button>`}</li>`; }).join('')}</ul>` : ''}
+      ${!s.fertig && offenP.length ? `<h3>${mein.length ? 'Weitere offene' : 'Offene'} Paarungen</h3><p>${(paarAlle ? offenP : offenP.slice(0, 8)).map(p => `${nm(p.a)} – ${nm(p.b)}`).join('<br>')}</p>${offenP.length > 8 ? `<button class="b" data-a="paaralle">${paarAlle ? 'Weniger zeigen' : `Alle ${offenP.length} zeigen`}</button>` : ''}` : ''}
+      ${!s.fertig ? '<p class="klein" style="margin-top:12px">Es zählt eure erste Partie nach dem Turnierstart, online oder am Brett. Bei Gleichstand entscheidet, wer gegen die Stärkeren gepunktet hat.</p>' : ''}
+      ${admin ? `<div class="reihe links">${!s.fertig ? `<button class="b" data-a="turnierende" data-v="${esc(id)}">Jetzt beenden</button>` : ''}<button class="b" data-a="turnierweg" data-v="${esc(id)}">Löschen</button></div>` : ''}</section>`;
+  }).join('') || `<p class="leer">Gerade gibt es kein Turnier.${admin ? '' : ' Der Verwalter kann eines anlegen.'}</p>`}${admin ? '<button class="b voll breit" data-a="turnierneu">Neues Turnier</button>' : ''}</main>`;
+}
 function vRang() {
+  const t = titel();
   const r = rang();
   const [eins, ...rest] = r.gewertet;
   const zahl = p => { const s = W.stats[p]; return `${s.s} S, ${s.u} U, ${s.n} N`; };
-  return `<main><h1>Rangliste</h1>${eins ? `<a class="erster" href="#spieler-${esc(eins)}">${figur('w', 'k')}<div><span>Platz 1</span><b>${nm(eins)}</b><small>${zahl(eins)}</small>${form(W.stats[eins].letzte)}</div><strong>${elo(eins)}</strong></a>
-    <ol class="rang">${rest.map(p => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${r.plaetze[p]}</span><span class="wer"><b>${nm(p)}</b><small>${zahl(p)}</small></span>${form(W.stats[p].letzte)}<strong>${elo(p)}</strong></a></li>`).join('')}</ol>`
+  return `<main><h1>Rangliste</h1>${reiter('rangliste')}${eins ? `<a class="erster" href="#spieler-${esc(eins)}">${figur('w', 'k')}<div><span>Platz 1</span><b>${nm(eins)}${t[eins] ? pokal(t[eins][0].art) : ''}</b><small>${zahl(eins)}</small>${form(W.stats[eins].letzte)}</div><strong>${elo(eins)}</strong></a>
+    <ol class="rang">${rest.map(p => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${r.plaetze[p]}</span><span class="wer"><b>${nm(p)}${t[p] ? pokal(t[p][0].art) : ''}</b><small>${zahl(p)}</small></span>${form(W.stats[p].letzte)}<strong>${elo(p)}</strong></a></li>`).join('')}</ol>`
     : '<p class="leer">Noch keine gewertete Partie. Nach dem ersten Ergebnis steht hier die Rangliste.</p>'}
     ${r.ohne.length ? `<h2>Noch ohne Partie</h2><p>${r.ohne.map(p => `<a href="#spieler-${esc(p)}">${nm(p)}</a>`).join(', ')}</p>` : ''}
     <p class="klein">Alle starten mit ${START} Punkten. In den ersten 10 Partien bewegt sich die Wertung doppelt so stark, damit sich jeder schnell einpendelt.</p></main>`;
@@ -315,16 +512,20 @@ function kurve(v) {
   const pts = v.map((e, i) => `${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
   return `<figure class="kurve"><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Elo-Verlauf von ${v[0]} bis ${v.at(-1)}"><polygon points="2,100 ${pts} 298,100"/><polyline points="${pts}"/></svg><figcaption><span>Tiefststand <b>${lo}</b></span><span>Höchststand <b>${hi}</b></span></figcaption></figure>`;
 }
+const pushTeil = () => `<div class="reihe links" style="margin-top:8px">${meinGeraet() && Pu.kann() && Notification.permission === 'granted' ? '<button class="b" data-a="pushaus">Benachrichtigungen ausschalten</button><button class="b" data-a="pushtest">Test senden</button>' : '<button class="b voll" data-a="pushan">Benachrichtigungen einschalten</button>'}</div>`;
 function vSpieler(p) {
   if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
   const s = W.stats[p], r = rang().plaetze[p], l = verlauf(p);
-  const d = { Sieg: 0, Remis: 0, Niederlage: 0 }; if (p !== ich) l.filter(([, g]) => g.kind !== 'bot' && dabei(g)).forEach(([, g]) => d[ausgang(g, ich)]++);
+  const bil = p !== ich && bilanzText(p), t = titel()[p] || [], hat = Eh.erfolge(p, W, S.players[p].bot), alle = Object.entries(Eh.ERFOLGE);
   const admin = S.admin === ich;
-  return `<main><div class="profil"><div><h1>${nm(p)}</h1><p>${r ? `Platz ${r}` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${p !== ich && d.Sieg + d.Remis + d.Niederlage ? `<p>Gegen dich: du ${d.Sieg}, Remis ${d.Remis}, ${nm(p)} ${d.Niederlage}</p>` : ''}</div><strong>${elo(p)}</strong></div>
+  return `<main><div class="profil"><div><h1>${nm(p)}</h1><p>${r ? `Platz ${r}` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
     <div class="reihe links">${p === ich ? `<button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button>`}</div>
+    ${p === ich && dienst() ? pushTeil() : ''}
+    ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
+    <h2>Erfolge <small>${hat.length} von ${alle.length}</small></h2><ul class="erfolge">${alle.filter(([k]) => p === ich || hat.includes(k)).sort(([a], [b]) => hat.includes(b) - hat.includes(a)).map(([k, [n, wie]]) => `<li class="${hat.includes(k) ? 'hat' : ''}"><b>${n}</b><small>${wie}</small></li>`).join('') || '<li><small>Noch keine.</small></li>'}</ul>
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}</div>` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="pushsetup">${dienst() ? 'Benachrichtigungen verwalten' : 'Benachrichtigungen einrichten'}</button>` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -335,8 +536,9 @@ function spielBild() {
   const c = i === n ? P.c : new Chess(P.fens[i]);
   let mat = 0; for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
   const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}${wer(p, `<b>${nm(p)}</b> <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
+  const a = !live && analysen.get(g.moves)?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
-  setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null, ende: !live && g.why === 'matt',
+  setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null, ende: !live && g.why === 'matt', pfeile: hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
     schach: c.isCheck() ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
@@ -353,8 +555,10 @@ function spielBild() {
     g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
     g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (S.admin === ich ? wahlB('loeschen', 'Löschen', '', id) : '');
-  const DE = { K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S' };
-  const zl = $('#zuege'); zl.innerHTML = P.zuege.map((z, k) => `${k % 2 ? '' : `<i>${k / 2 + 1}.</i>`}<button data-a="ply" data-v="${k + 1}"${k + 1 === i ? ' aria-current="true"' : ''}>${esc(z.san.replace(/[KQRBN]/g, x => DE[x]))}</button>`).join('') || '<small>Noch kein Zug</small>';
+  if (!live && n > 3 && P.ok && !analysen.has(g.moves)) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
+  $('#reakt').innerHTML = darfReagieren(g) ? REAKT.map((e, k) => `<button data-a="reakt" data-v="${k}" aria-label="Reaktion ${e} senden">${e}</button>`).join('') : '';
+  analyseBild(g);
+  const zl = $('#zuege'); zl.innerHTML = P.zuege.map((z, k) => `${k % 2 ? '' : `<i>${k / 2 + 1}.</i>`}<button data-a="ply" data-v="${k + 1}"${k + 1 === i ? ' aria-current="true"' : ''}>${esc(deutsch(z.san)) + (fehlerBei[k] ? `<sup>${fehlerBei[k]}</sup>` : '')}</button>`).join('') || '<small>Noch kein Zug</small>';
   const cur = zl.querySelector('[aria-current]'); if (cur) { zl.scrollLeft = cur.offsetLeft - zl.clientWidth / 2; zl.scrollTop = cur.offsetTop - zl.clientHeight / 2; }
   for (const [q, v, aus] of [['#anf', 0, !i], ['#zur', i - 1, !i], ['#vor', i + 1, i === n], ['#endl', n, i === n]]) { $(q).dataset.v = v; $(q).disabled = aus; }
 }
@@ -362,7 +566,7 @@ function vSpiel(id) {
   const g = hole(id);
   if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
   if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
-  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><div class="reihe links" id="knoepfe"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
+  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
 }
 
 function vDesign() {
@@ -400,7 +604,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vRang() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'monat' || h === 'turnier' ? 'rangliste' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vRang() : h === 'monat' ? vMonat() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : vSpielen());
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
   }
@@ -420,7 +624,11 @@ function melde() {
     ton(440, 587); navigator.vibrate?.(80);
     if (v[2] !== 'spiel-' + offen && !(v[2] === 'spielen' && ansicht === 'spielen')) toast(v[0], v[1], () => location.hash = v[2]);
   }
-  gemeldet = new Set(jetzt.keys());
+  gemeldet = new Set(jetzt.keys()); reaktMelde();
+  const hat = Eh.erfolge(ich, W, S.players[ich]?.bot), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
+  const neu = kenne == null ? [] : hat.filter(k => !kenne.split(',').includes(k));
+  if (kenne !== hat.join()) merke.set('erfolge-' + ich, hat.join());
+  if (neu.length) setTimeout(() => { ton(523, 659, 784); toast(`Neuer Erfolg: ${Eh.ERFOLGE[neu[0]][0]}`, 'Ansehen', () => location.hash = 'spieler-' + ich); }, 1200);
   const n = anzahl(); document.title = (n ? `(${n}) ` : '') + 'Dienstgruppenschach';
   if (n) navigator.setAppBadge?.(n).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
 }
@@ -460,14 +668,14 @@ async function login(fehler) {
 function start(pid) {
   ich = pid; let da = 0, plan, erstesMal = true; botLade();
   app.innerHTML = '<p class="lade">Lade Partien …</p>';
-  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; login('Bitte neu anmelden.'); };
+  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; reaktDa = null; login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
     let erst = true;
     abos.push(store.on(k, v => {
       S[k] = v ?? (k === 'admin' ? null : {});
       if (k === 'games') W = berechne(S.games);
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); } melde(); render(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } melde(); render(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
@@ -483,4 +691,7 @@ try {
   console.error(e);
   app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Dienstgruppenschach</h1><p>Die Datenbank ist nicht erreichbar. Prüfe deine Internetverbindung.</p><button class="b voll" onclick="location.reload()">Neu laden</button></div></div>`;
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (typeof e.data?.hash === 'string') location.hash = e.data.hash; });
+}

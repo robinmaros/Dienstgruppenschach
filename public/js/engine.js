@@ -161,3 +161,25 @@ export function denke(moves, stufe, { fen, zeit } = {}) {
   } catch (e) { if (!(e instanceof Stopp)) throw e; while (stapel.length > tiefe0) zurueck(); }
   return text(wahl);
 }
+
+// Bewertet jede Stellung einer Partie: Wert in Hundertstel Bauern aus Sicht von Weiß und bester Zug
+export function* analysiere(moves, zeit = 250) {
+  lade(); killer = []; verlauf.fill(0); HF.fill(0);
+  for (let i = 0; i <= moves.length; i++) {
+    const tiefe0 = stapel.length; killer = [];
+    let l = sortiere(zuege(), 0, 0).filter(m => { const ok = mach(m); if (ok) zurueck(); return ok; }), wert = imSchach() ? -30000 : 0, best = null;
+    if (l.length) {
+      knoten = 0; ende = Infinity; const schluss = performance.now() + zeit;
+      try {
+        for (let t = 1; t < 30; t++) {
+          let a = -32000, bz = l[0];
+          for (const m of l) { mach(m); let v = a > -32000 ? -suche(t - 1, -a - 1, -a, 1) : 1e9; if (v > a) v = -suche(t - 1, -32000, -a, 1); zurueck(); if (v > a) { a = v; bz = m; } }
+          wert = a; best = bz; l = [bz, ...l.filter(m => m !== bz)]; ende = schluss; // die erste Runde läuft immer zu Ende
+          if (Math.abs(a) > 29000 || performance.now() > schluss) break;
+        }
+      } catch (e) { if (!(e instanceof Stopp)) throw e; while (stapel.length > tiefe0) zurueck(); }
+    }
+    yield { i, wert: wert * am, best: best && text(best) };
+    if (i < moves.length && !spiele(moves[i])) throw new Error('Ungültiger Zug ' + moves[i]);
+  }
+}
