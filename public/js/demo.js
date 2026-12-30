@@ -8,6 +8,7 @@ export function demoStore() {
   const namen = ['Alex', 'Jule', 'Timo', 'Kim', 'Sascha', 'Mika', 'Nele'];
   const db = { players: {}, games: {}, offers: {}, presence: { alex: { x: true }, kim: { x: true }, nele: { x: true } }, admin: null };
   for (const n of namen) db.players[n.toLowerCase()] = { name: n, seit: t0 - 900 * H };
+  db.players.jule.chat = { c1: { t: 'Wer hat heute Nacht Lust auf eine Runde?', ts: t0 - 5 * H } }; db.players.timo.chat = { c2: { t: 'Ich! Aber diesmal gewinne ich.', ts: t0 - 4.8 * H }, c3: { t: '😎', ts: t0 - 4.79 * H } };
   const paare = 'alex-jule-1,timo-kim-0,alex-timo-1,sascha-mika-5,jule-kim-1,nele-alex-0,mika-timo-1,kim-alex-5,jule-sascha-1,nele-mika-1,alex-kim-1,timo-jule-0,sascha-nele-1,jule-alex-1,mika-kim-0,jule-timo-1,alex-sascha-1,nele-jule-5'.split(',');
   paare.forEach((p, i) => {
     const [w, b, r] = p.split('-');

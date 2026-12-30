@@ -18,7 +18,8 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Zuschauen** bei laufenden Partien: alle sehen, wer zuschaut; Zuschauer dürfen reagieren, abschaltbar
 - **Trainer** gegen den Bot: warnt vor groben Fehlern
 - **Partie-Analyse:** Der Bot zeigt den entscheidenden Fehler und den besseren Zug, gerechnet auf dem eigenen Gerät
-- **Reaktionen** während der Partie
+- **Chat** für die ganze Gruppe und privat in jeder Partie (`public/js/chat.js`); der Verwalter kann Nachrichten im Gruppenchat löschen
+- **Reaktionen** während der Partie, dazu Emojis mit Auftritt aus dem Laden (`public/js/emoji.js`)
 - **Benachrichtigungen** bei geschlossener App, sobald der Verwalter den Weiterleiter eingerichtet hat
 
 ## Elo

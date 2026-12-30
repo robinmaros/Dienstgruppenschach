@@ -38,8 +38,15 @@ export const TROST = { 'bild-tropf': 3, 'titel-steh': 10, 'rahmen-pflaster': 20 
 export const ORDEN = { kaffee: ['Kaffeeheld', 30, '☕', 'Hält alle wach'], kuchen: ['Kuchenspende', 30, '🍰', 'Denkt an die anderen'], retter: ['Retter in der Not', 50, '🛟', 'Ist eingesprungen'], fair: ['Fairer Gegner', 30, '🤝', 'Gewinnt und verliert mit Anstand'], lehrer: ['Guter Lehrer', 40, '🎓', 'Hat jemandem etwas beigebracht'], stimmung: ['Stimmungskanone', 40, '😂', 'Bringt alle zum Lachen'], nerven: ['Nerven aus Stahl', 50, '💪', 'Bleibt immer ruhig'], hirn: ['Geniestreich', 50, '🧠', 'Für einen richtig starken Zug'], schnecke: ['Schneckenorden', 20, '🐌', 'Braucht für jeden Zug eine Ewigkeit'], loeffel: ['Holzlöffel', 20, '🥄', 'Hat tapfer verloren'] };
 // Extras fürs Profil: [Name, Preis, was es macht]
 export const EXTRAS = { zaehler: ['Beutezähler', 120, 'Zeigt auf deinem Profil, wie viele Bauern, Springer, Läufer, Türme und Damen du schon geschlagen hast. Alle bisherigen Online-Partien zählen mit.'] };
+// Emojis mit eigenem Auftritt: [Name, Preis, Zeichen, Auftritt in emoji.js]
+export const EMOJI = {
+  affe: ['Will ich nicht sehen', 30, '🙊', 'riese'], donut: ['Donut-Regen', 40, '🍩', 'regen'], kaffee: ['Kaffeepause', 40, '☕', 'riese'], popcorn: ['Popcorn', 40, '🍿', 'regen'], schnecke: ['Zieh endlich', 50, '🐌', 'kriechen'],
+  clown: ['Clown', 60, '🤡', 'riese'], geist: ['Geisterstunde', 60, '👻', 'schweben'], herz: ['Herzchen', 60, '💚', 'schweben'], streife: ['Streifenwagen', 80, '🚓', 'fahrt'], alarm: ['Alarm', 80, '🚨', 'alarm'],
+  rakete: ['Raketenstart', 80, '🚀', 'start'], krone: ['Königlich', 90, '👑', 'fallen'], geld: ['Geldregen', 90, '💸', 'regen'], bombe: ['Bombe', 100, '💣', 'knall'], feuerwerk: ['Feuerwerk', 120, '🎆', 'feuerwerk'], dino: ['Dino', 130, '🦖', 'stampfen'], ufo: ['Ufo', 150, '🛸', 'ufo'],
+};
+export const emojiArt = z => Object.entries(EMOJI).find(([, x]) => x[2] === z)?.[0] ?? null;
 export const NUR_GABE = new Set(['bild-sonne', 'bild-blume', 'bild-zicke', 'rahmen-herz', 'titel-liebling', 'titel-held', 'titel-ehre', ...Object.keys(ORDEN).map(k => `orden-${k}`)]);
-export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], extra: ['Extras', EXTRAS], orden: ['Nur als Geschenk', ORDEN] };
+export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], emoji: ['Emojis', EMOJI], extra: ['Extras', EXTRAS], orden: ['Nur als Geschenk', ORDEN] };
 
 export const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1][x]?.[1] ?? 0; };
 // bekommen: Menge der geschenkten Waren, siehe gaben()
