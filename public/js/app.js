@@ -311,10 +311,11 @@ const akt = {
   brett: b => stilSetze({ b }), satz: f => stilSetze({ f }), grund: h => stilSetze({ h }), modus: m => stilSetze({ m }),
   spass() { akt.fordern('', 'chaos'); },
   fordern(p, modus) {
-    zeigeDlg(`<form><h2>${modus ? 'Spaßpartie' : 'Herausfordern'}</h2>${gegnerWahl(p, true)}${modusWahl(false, modus)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr bis zu 14 Tage pro Zug, gut zum Weiterspielen über mehrere Schichten.</p><button class="b voll breit">Herausforderung senden</button></form>`);
+    const auf = p && schonOffen(p); if (auf) return toast(...auf);
+    zeigeDlg(`<form><h2>${modus ? 'Spaßpartie' : 'Herausfordern'}</h2>${gegnerWahl(p, true)}${modusWahl(false, modus)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr bis zu 14 Tage pro Zug, gut zum Weiterspielen über mehrere Schichten.</p><p class="fehler" role="alert"></p><button class="b voll breit">Herausforderung senden</button></form>`);
     modusBinde('Gewinnst du gegen jemanden über dir, nimmst du dessen Platz ein.');
     dlg.querySelector('form').onsubmit = async e => {
-      e.preventDefault(); const d = new FormData(e.target), mo = modusLies(d), z = ZEITEN[d.get('t')], to = d.get('p'); merke.set('zeit', d.get('t')); dlg.close();
+      e.preventDefault(); const d = new FormData(e.target), mo = modusLies(d), z = ZEITEN[d.get('t')], to = d.get('p'), zu = schonOffen(to); if (zu) return void (dlg.querySelector('.fehler').textContent = zu[0]); merke.set('zeit', d.get('t')); dlg.close();
       if (await tu({ ['offers/' + neueId()]: { from: ich, to, col: d.get('c'), tc: z[0] * 6e4, inc: z[1] * 1e3, ts: store.TS, ...mo } }))
 {
         sag(to === '*' ? aktive() : to, 'Herausforderung', `${name(ich)} fordert ${to === '*' ? 'alle' : 'dich'} heraus${mo.modus ? `: Spaßpartie ${modusName(mo)}` : ' zum Schach'}.`, 'spielen', 'ruf');
@@ -325,10 +326,10 @@ const akt = {
   annehmen(id) {
     const o = S.offers[id]; if (!o) return;
     const w = o.col === 'w' || (o.col === 'r' && Math.random() < .5) ? o.from : ich;
-    return tu({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS, ...Mo.zusatz(o, (o.geber === 'ich') === (w === o.from) ? 'w' : 'b') } })
+    return tu({ ...offerWeg(id, true), ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS, ...Mo.zusatz(o, (o.geber === 'ich') === (w === o.from) ? 'w' : 'b') } })
       .then(ok => { if (!ok) return; sag(o.from, 'Herausforderung angenommen', w === ich ? `${name(ich)} hat Weiß und beginnt.` : 'Du hast Weiß und beginnst.', 'spiel-' + id); location.hash = 'spiel-' + id; });
   },
-  weg: id => tu({ ['offers/' + id]: null }, S.offers[id]?.from === ich ? 'Zurückgezogen.' : 'Abgelehnt.'),
+  weg: id => tu(offerWeg(id), S.offers[id]?.from === ich ? 'Zurückgezogen.' : 'Abgelehnt.'),
   eintragen(p) {
     zeigeDlg(`<form><h2>Ergebnis eintragen</h2>${gegnerWahl(p)}<fieldset><legend>Wie ging es aus?</legend>${wahl('e', [['s', 'Gewonnen'], ['u', 'Remis'], ['n', 'Verloren']], 's')}</fieldset><fieldset><legend>Du hattest</legend>${wahl('c', [['w', 'Weiß'], ['b', 'Schwarz']], 'w')}</fieldset><p class="klein">Das Ergebnis zählt, sobald dein Gegner es in der App bestätigt.</p><button class="b voll breit">Eintragen</button></form>`);
     dlg.querySelector('form').onsubmit = e => {
@@ -360,6 +361,7 @@ const akt = {
   },
   revanche() {
     const g = S.games[offen], p = gegner(g);
+    const auf = schonOffen(p); if (auf) return toast(...auf);
     tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS, ...(g.modus ? { modus: g.modus } : {}), ...(g.modus === 'vorgabe' ? vorgabeAus(g) : {}) } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag(p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
   },
   ply(n) { const p = partie(hole(offen)).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
@@ -834,8 +836,18 @@ const kopf = tab => `<header><a class="marke" href="#spielen">${figur('w', 'n')}
   <a class="geld" href="#laden" aria-label="${konto().stand} Taler, zum Laden"${tab === 'laden' ? ' aria-current="page"' : ''}>${taler(konto().stand)}</a><a class="ich" href="#spieler-${esc(ich)}" aria-label="Dein Profil"><span>${nm(ich)}</span><b>${elo(ich)}</b>${pbild(ich)}</a></header>
   ${store.demo ? '<p class="demo">Demo: Die Mitspieler sind erfunden, nichts wird gespeichert.</p>' : ''}${verbunden ? '' : '<p class="demo rot">Keine Verbindung. Neue Züge kommen gerade nicht an.</p>'}`;
 const meine = () => Object.entries(S.games).filter(([, g]) => g.status === 'live' && dabei(g)).sort(([, a], [, b]) => (b.turn === ich) - (a.turn === ich) || b.last - a.last);
-const anMich = () => Object.entries(S.offers).filter(([, o]) => o.from !== ich && (o.to === ich || o.to === '*')).sort(([, a], [, b]) => b.ts - a.ts);
-const vonMir = () => Object.entries(S.offers).filter(([, o]) => o.from === ich);
+// Zwischen zwei Leuten zählt immer nur eine Herausforderung: die direkte vor der an alle, sonst die neueste
+const einzeln = (l, wer_) => { const da = new Set(); return l.sort(([, a], [, b]) => (a.to === '*') - (b.to === '*') || b.ts - a.ts).filter(([, o]) => !da.has(o[wer_]) && da.add(o[wer_])).sort(([, a], [, b]) => b.ts - a.ts); };
+const anMich = () => einzeln(Object.entries(S.offers).filter(([, o]) => o.from !== ich && (o.to === ich || o.to === '*')), 'from');
+const vonMir = () => einzeln(Object.entries(S.offers).filter(([, o]) => o.from === ich), 'to');
+const gefordert = p => vonMir().find(([, o]) => o.to === p)?.[0];
+// Warum gerade keine neue Herausforderung an p geht: [Text, Knopf, was er tut], sonst null
+function schonOffen(p) {
+  const id = gefordert(p); if (id) return [p === '*' ? 'Deine Herausforderung an alle ist noch offen.' : `${name(p)} hat deine Herausforderung noch nicht beantwortet.`, 'Zurückziehen', () => akt.weg(id)];
+  return p !== '*' && Object.values(S.offers).some(o => o.from === p && o.to === ich) ? [`${name(p)} fordert dich schon heraus. Nimm einfach an.`, 'Ansehen', () => { if (dlg.open) dlg.close(); location.hash = 'spielen'; }] : null;
+}
+// Beim Annehmen, Ablehnen und Zurückziehen verschwinden doppelte Einträge gleich mit
+const offerWeg = (id, beide) => { const o = S.offers[id] || {}; return Object.fromEntries([['offers/' + id, null], ...Object.entries(S.offers).filter(([, x]) => (x.from === o.from && x.to === (o.to === '*' && o.from !== ich ? ich : o.to)) || (beide && x.from === ich && x.to === o.from)).map(([k]) => ['offers/' + k, null])]); };
 const pending = () => Object.entries(S.games).filter(([, g]) => g.status === 'pending' && dabei(g));
 const anzahl = () => meine().filter(([, g]) => g.turn === ich).length + anMich().length + pending().filter(([, g]) => g.by !== ich).length;
 const ausgang = (g, p) => g.res === '1/2-1/2' ? 'Remis' : (g.res === '1-0') === (g.w === p) ? 'Sieg' : 'Niederlage';
@@ -871,7 +883,7 @@ function vSpielen() {
     ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur du als Verwalter siehst das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${ges.length ? `<h2>Gesucht</h2><p class="klein">Wer sie als Nächstes in einer gewerteten Partie schlägt, kassiert das Kopfgeld.</p><div class="steckbriefe">${ges.map(steckbrief).join('')}</div>` : ''}
     ${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>${Ta.wettbar(g) && !S.players[ich]?.taler?.wette?.[id] ? 'Wetten offen' : `Zug ${Math.floor(g.n / 2) + 1}`}</small></li>`).join('')}</ul>` : ''}
-  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${pbild(p, '', true)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${beiname(p)}${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
+  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${pbild(p, '', true)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${beiname(p)}${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
   <button class="b breit" data-a="einladen">Link teilen</button></section></main>`;
 }
 akt.einladen = () => teile('Komm in unser Dienstgruppenschach! Den Gruppencode bekommst du von mir.');
@@ -885,7 +897,7 @@ function vThron() {
   return `<main><h1>Thron</h1>${reiter('rangliste')}${k ? `<a class="erster" href="#spieler-${esc(k)}">${an(k).bild ? pbild(k, 'gr') : figur('w', 'k')}<div><span>Auf dem Thron</span><b>${nm(k)}</b>${beiname(k)}${kopfAuf(k) ? `<small class="kg">Kopfgeld ${taler(kopfAuf(k))}</small>` : ''}<small>${sitz.p === k ? `seit ${tage(jetzt - sitz.von).replace('Tage', 'Tagen').replace('unter 1 Tag', 'heute')}` : ''}</small>${form(W.stats[k].letzte)}</div><strong>${krone}</strong></a>
     ${k !== ich ? `<button class="b voll breit gross" data-a="fordern" data-v="${esc(k)}">Um den Thron spielen</button>` : ''}
     ${L.faellig && f[1] && sitz.p === k ? `<p class="frist">${k === ich ? 'Spielst du' : `Spielt ${nm(k)}`} bis ${new Date(L.faellig).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })} keine Partie, geht der Thron an ${f[1] === ich ? 'dich' : nm(f[1])}.</p>` : ''}
-    <ol class="rang leiter">${rest.map((p, i) => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${i + 2}</span>${pbild(p)}<span class="wer"><b>${nm(p)}${t[p] ? pokal(t[p][0].art) : ''}</b>${beiname(p)}<small>${stat(p)}</small>${kopfAuf(p) ? `<small class="kg">Kopfgeld ${taler(kopfAuf(p))}</small>` : ''}</span></a>${i + 2 < mein && p !== ich ? `<button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button>` : ''}</li>`).join('')}</ol>` : '<p class="leer">Der Thron ist noch leer. Wer die erste Partie gewinnt, setzt sich darauf.</p>'}
+    <ol class="rang leiter">${rest.map((p, i) => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${i + 2}</span>${pbild(p)}<span class="wer"><b>${nm(p)}${t[p] ? pokal(t[p][0].art) : ''}</b>${beiname(p)}<small>${stat(p)}</small>${kopfAuf(p) ? `<small class="kg">Kopfgeld ${taler(kopfAuf(p))}</small>` : ''}</span></a>${i + 2 < mein && p !== ich ? `<button class="b" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button>` : ''}</li>`).join('')}</ol>` : '<p class="leer">Der Thron ist noch leer. Wer die erste Partie gewinnt, setzt sich darauf.</p>'}
     <h2>So geht’s</h2><p>Schlägst du jemanden, der über dir steht, nimmst du sofort seinen Platz ein. Alle dazwischen rutschen einen Platz nach unten. Bei Remis bleibt alles, wie es ist. Mit einem einzigen Sieg gegen die Nummer 1 sitzt du also auf dem Thron.</p><p class="klein">Neue steigen mit ihrer ersten Partie unten ein. Wer auf dem Thron 14 Tage nicht spielt, verliert ihn an Platz 2, sobald der seitdem gespielt hat.</p>
     ${zeit.length ? `<h2>Pokal im ${esc(Eh.monatsname(m))}</h2><p>Den Pokal bekommt, wer diesen Monat am längsten auf dem Thron sitzt.</p><ul class="liste">${zeit.map(x => `<li><div><b>${nm(x.p)}</b></div><span class="z">${tage(x.ms)}</span></li>`).join('')}</ul>` : ''}
     ${chronik.length ? `<h2>Letzte Thronwechsel</h2><ul class="liste">${chronik.map(x => `<li>${x.id ? `<a href="#spiel-${esc(x.id)}"><b>${nm(x.p)}</b> hat <b>${nm(x.vorher)}</b> gestürzt</a>` : `<div><b>${nm(x.p)}</b> übernimmt, <b>${nm(x.vorher)}</b> hat zu lange pausiert</div>`}<small>${wann(x.von)}</small></li>`).join('')}</ul>` : ''}
@@ -900,7 +912,7 @@ function vTurnier() {
     const s = Eh.turnierStand(t, W), mein = s.paare.filter(p => !p.g && (p.a === ich || p.b === ich)).map(p => p.a === ich ? p.b : p.a), offenP = s.paare.filter(p => !p.g && p.a !== ich && p.b !== ich), laeuft = p => Object.entries(S.games).find(([, g]) => g.status === 'live' && !g.modus && dabei(g) && gegner(g) === p && g.start >= t.start)?.[0];
     return `<section class="turnier"><h2>${esc(t.name)}</h2>${s.sieger.length ? `<p class="sieger">${pokal('turnier')}<b>${s.sieger.map(nm).join(' und ')}</b> ${s.sieger.length > 1 ? 'gewinnen' : 'gewinnt'} das Turnier</p>` : s.fertig ? '<p>Beendet, ohne Sieger.</p>' : `<p>${s.paare.length - s.offen} von ${s.paare.length} Partien gespielt</p><progress max="${s.paare.length}" value="${s.paare.length - s.offen}"></progress>`}
       <ol class="rang">${s.tabelle.map(x => `<li${x.p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(x.p)}"><span class="pl">${x.platz}</span><span class="wer"><b>${nm(x.p)}</b><small>${suz(x)}</small></span><strong>${halb(x.pkt)}</strong></a></li>`).join('')}</ol>
-      ${!s.fertig && mein.length ? `<h3>Deine offenen Partien</h3><ul class="liste">${mein.map(p => { const g = laeuft(p); return `<li><div><b>${nm(p)}</b></div>${g ? `<a class="b" href="#spiel-${esc(g)}">Läuft, zur Partie</a>` : `<button class="b" data-a="eintragen" data-v="${esc(p)}">Eintragen</button><button class="b voll" data-a="fordern" data-v="${esc(p)}">Fordern</button>`}</li>`; }).join('')}</ul>` : ''}
+      ${!s.fertig && mein.length ? `<h3>Deine offenen Partien</h3><ul class="liste">${mein.map(p => { const g = laeuft(p); return `<li><div><b>${nm(p)}</b></div>${g ? `<a class="b" href="#spiel-${esc(g)}">Läuft, zur Partie</a>` : `<button class="b" data-a="eintragen" data-v="${esc(p)}">Eintragen</button><button class="b voll" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button>`}</li>`; }).join('')}</ul>` : ''}
       ${!s.fertig && offenP.length ? `<h3>${mein.length ? 'Weitere offene' : 'Offene'} Paarungen</h3><p>${(paarAlle ? offenP : offenP.slice(0, 8)).map(p => `${nm(p.a)} – ${nm(p.b)}`).join('<br>')}</p>${offenP.length > 8 ? `<button class="b" data-a="paaralle">${paarAlle ? 'Weniger zeigen' : `Alle ${offenP.length} zeigen`}</button>` : ''}` : ''}
       ${!s.fertig ? '<p class="klein" style="margin-top:12px">Es zählt eure erste Partie nach dem Turnierstart, online oder am Brett. Bei Gleichstand entscheidet, wer gegen die Stärkeren gepunktet hat.</p>' : ''}
       ${admin ? `<div class="reihe links">${!s.fertig ? `<button class="b" data-a="turnierende" data-v="${esc(id)}">Jetzt beenden</button>` : ''}<button class="b" data-a="turnierweg" data-v="${esc(id)}">Löschen</button></div>` : ''}</section>`;

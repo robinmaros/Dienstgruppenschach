@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [25, '2026-12-30T20:17Z', 'Nur noch eine Herausforderung', ['Du kannst jede Person nur einmal gleichzeitig herausfordern. Erst wenn sie annimmt oder ablehnt oder du zurückziehst, geht die nächste.', 'Mehrere Leute gleichzeitig herausfordern geht weiterhin.']],
   [24, '2026-12-30T19:41Z', 'Namen verwalten', ['Der Verwalter kann unpassende Namen und Tippfehler ändern.', '!Den Knopf „Name ändern“ findest du auf jedem Profil unter „Verwaltung“.']],
   [23, '2026-12-30T19:16Z', 'Name ändern', ['Im Profil kannst du jetzt deinen Namen ändern. Das erste Mal ist kostenlos, danach kostet es 100 Taler.', 'Partien, Elo, Taler und PIN bleiben.']],
   [22, '2026-12-30T17:38Z', 'Der Dienstpass', ['Ab dem 1. Januar gibt es jeden Monat eine neue Saison mit 20 Stufen. Los geht es mit „Winterdienst“.', 'Punkte bekommst du für jede Partie, auch wenn du verlierst. Drei Aufgaben pro Woche bringen Extrapunkte.', 'Zu gewinnen gibt es Taler, neue Bilder, Titel und Rahmen. Mit der Goldspur für 200 Taler bekommst du noch mehr.', 'Du findest ihn oben auf der Seite „Spielen“ und kannst dir alles schon ansehen.']],
