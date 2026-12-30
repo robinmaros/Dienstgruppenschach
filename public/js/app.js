@@ -11,7 +11,7 @@ import * as Mo from './modi.js';
 import * as Ta from './taler.js';
 import * as Ps from './pass.js';
 import { saisonBild } from './saisonbilder.js';
-import { pidZu, sauber, namenFehler, naechsterPreis, hiess } from './namen.js';
+import { pidZu, sauber, namenFehler, naechsterPreis, hiess, ersterName, vomVerwalter } from './namen.js';
 import * as Ne from './neues.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
@@ -531,6 +531,15 @@ const akt = {
       if (await tu({ [`players/${ich}/name`]: n, [`players/${ich}/taler/name/${neueId()}`]: { von: name(ich), auf: n, ts: store.TS } }, `Du heißt jetzt ${n}.`)) merke.set('name', n);
     };
   },
+  nameweg(p) { // nur Verwalter
+    const erst_ = ersterName(S.players[p]?.taler), vor = erst_ && !namenFehler(S.players, p, erst_) ? erst_ : name(p);
+    zeigeDlg(`<form><h2>Name von ${nm(p)} ändern</h2><p>Für unpassende Namen oder Tippfehler.${vor !== name(p) ? ' Vorgeschlagen ist der erste Name.' : ''}</p><label class="feld">Neuer Name<input name="n" required maxlength="24" autocomplete="off" value="${esc(vor)}"></label><p class="fehler" role="alert"></p>
+      <p class="klein">Kostet niemanden Taler. ${nm(p)} bekommt beim nächsten Öffnen einen Hinweis. Der alte Name wird im Profil nicht mehr angezeigt.</p><button class="b voll breit">Name ändern</button></form>`);
+    dlg.querySelector('form').onsubmit = e => {
+      e.preventDefault(); const n = sauber(new FormData(e.target).get('n')), f = namenFehler(S.players, p, n); if (f) return void (dlg.querySelector('.fehler').textContent = f);
+      const von = name(p); dlg.close(); tu({ [`players/${p}/name`]: n, [`players/${p}/taler/name/${neueId()}`]: { von, auf: n, ts: store.TS, admin: true } }, `${von} heißt jetzt ${n}.`);
+    };
+  },
   zugja() { const v = vorschlag; vorschlag = null; if (v && v.id === offen && v.n === hole(offen)?.n) ziehe([v.z], true); },
   zugnein() { vorschlag = null; spielBild(); },
   fragen() {
@@ -943,7 +952,7 @@ function vSpieler(p) {
     ${beuteTeil(p)}
     ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Als Verwalter schenken</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Als Verwalter schenken</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -1065,6 +1074,12 @@ function vPass() {
     <p class="klein">Jede Stufe braucht ${Ps.JE_STUFE} Punkte. Pro Tag zählen höchstens ${Ps.AM_TAG} Partien, davon ${Ps.PAAR_AM_TAG} gegen dieselbe Person. Sehr kurze Partien ohne Matt zählen nicht. Partien gegen den Bot auch nicht.</p>
     <p class="klein">Am Monatsende beginnt eine neue Saison. Verpasste Bilder, Titel und Rahmen kommen danach in den Laden.</p></main>`;
 }
+// Der Verwalter hat den Namen geändert: einmal Bescheid geben. Der gemerkte Name für die Anmeldung zieht immer mit
+function namenMelde() {
+  if (S.players[ich]?.name && merke.get('name') !== name(ich)) merke.set('name', name(ich));
+  const v = vomVerwalter(S.players[ich]?.taler); if (!v || merke.get('namev-' + ich) === String(v.ts)) return; merke.set('namev-' + ich, v.ts);
+  feiere(() => zeigeDlg(`<h2>Du heißt jetzt ${esc(v.auf)}</h2><p>Der Verwalter hat deinen Namen geändert. Melde dich künftig damit an, deine PIN bleibt gleich.</p><button type="button" class="b voll breit" data-a="zu">Alles klar</button>`), 1200);
+}
 // Neue Stufen feiern, jede nur einmal pro Gerät. Gemerkt wird die höchste gefeierte Stufe der Saison
 function passMelde() {
   const P = passVon(ich), x = P.jetzt, k = 'pass-' + ich, [m, alt] = (merke.get(k) || '').split(' '); if (!Ps.laeuft(store.now())) return;
@@ -1163,7 +1178,7 @@ function melde() {
     if (v[2] !== 'spiel-' + offen && !(v[2] === 'spielen' && ansicht === 'spielen')) toast(v[0], v[1], () => location.hash = v[2]);
   }
   gemeldet = new Set(jetzt.keys()); reaktMelde();
-  thronMelde(); talerMelde(); passMelde();
+  thronMelde(); talerMelde(); passMelde(); namenMelde();
   const st = meinStand().hat, hat = Object.keys(Eh.ERFOLGE).filter(k => st.has(k)), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
   const neu = kenne == null ? [] : hat.filter(k => !kenne.split(',').includes(k));
   // Einmal Erreichtes wird nicht noch einmal gefeiert, auch wenn eine Partie gelöscht wird

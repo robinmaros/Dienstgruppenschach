@@ -36,7 +36,7 @@ test('Regeln', async t => {
     await x.up({ ['members/' + x.uid]: C }); assert.ok((await x.get('players')).anna);
     await nein(x.up({ ['sessions/' + x.uid]: { pid: 'ben', pin: P('9') } }), 'falsche PIN');
     await nein(x.up({ 'pins/ben': P('9') }), 'fremde PIN überschreiben');
-    await nein(b.up({ admin: 'ben' })); await nein(b.up({ 'players/anna/name': 'Doof' })); await nein(b.up({ 'pins/anna': null }));
+    await nein(b.up({ admin: 'ben' })); await nein(b.up({ 'players/anna/name': 'Doof' })); await a.up({ 'players/ben/name': 'ben2', 'players/ben/taler/name/x': { von: 'ben', auf: 'ben2', ts: TS(), admin: true } }); await a.up({ 'players/ben/name': 'ben', 'players/ben/taler': null }); await nein(b.up({ 'pins/anna': null }));
   });
   const offer = (from, to, col = 'w', tc = 0) => ({ from, to, col, tc, inc: 0, ts: TS() });
   const spiel = (w, bl, tc = 0) => ({ kind: 'online', status: 'live', w, b: bl, turn: w, moves: '', n: 0, tc, inc: 0, wt: tc, bt: tc, start: TS(), last: TS() });
