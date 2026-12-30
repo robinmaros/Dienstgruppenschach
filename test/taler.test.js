@@ -5,6 +5,9 @@ import { berechne } from '../public/js/elo.js';
 import { leiter } from '../public/js/ehren.js';
 import { SAETZE } from '../public/js/figuren.js';
 import { SAISONBILDER } from '../public/js/saisonbilder.js';
+import { auszug } from '../public/js/konto.js';
+import { erfolgsstand } from '../public/js/ehren.js';
+import { pass } from '../public/js/pass.js';
 import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, GOLD, goldFelder, goldZahl, rueckgabe, BILDER, KOPF_FRIST } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
@@ -18,8 +21,8 @@ test('Verdienst aus Partien, Thron, Erfolgen und Pokalen', () => {
 });
 test('Tagesgrenzen gegen Farmen', () => {
   const G = {}; for (let i = 0; i < 6; i++) G['r' + i] = g('a', 'b', '0-1', T + i); for (let i = 0; i < 5; i++) G['s' + i] = g('a', 'b', '1-0', T + i, { modus: 'nebel' });
-  const k = rechne('a', P(), G); assert.equal(k.ein.partien, 15); assert.equal(k.ein.spass, 15);
-  G.morgen = g('a', 'b', '0-1', T + 24 * H); assert.equal(rechne('a', P(), G, T + 30 * H).ein.partien, 20);
+  const k = rechne('a', P(), G); assert.equal(k.ein.partien, 25); assert.equal(k.ein.spass, 15); assert.deepEqual(k.ohne.r5, { art: 'paar', max: 5, nr: 6, wer: 'b' }); assert.equal(Object.keys(k.ohne).length, 3); assert.equal(k.ohne.s3.art, 'spass');
+  G.morgen = g('a', 'b', '0-1', T + 24 * H); assert.equal(rechne('a', P(), G, T + 30 * H).ein.partien, 30);
 });
 test('Kopfgeld: Erster kassiert, nicht der Aussetzer, danach Frist und Rückgabe', () => {
   const pl = P({ c: { name: 'C', taler: { kopf: { k: { auf: 'a', n: 50, ts: T } } } } }), G = { vorher: g('b', 'a', '1-0', T - H), eigen: g('c', 'a', '1-0', T + 1), spass: g('b', 'a', '1-0', T + 2, { modus: 'nebel' }), remis: g('b', 'a', '1/2-1/2', T + 3) };
@@ -91,4 +94,15 @@ test('Gold folgt der Figur: Schlagen, Rochade, en passant, Umwandlung, andere Au
   assert.deepEqual(lauf('a4 b5 axb5 a6 bxa6 Bb7 axb7 Nc6 bxa8=Q', { w: ['pa'], b: ['ra', 'bc'] }), ['a8']);
   assert.deepEqual(lauf('', { w: ['ke', 'nb', 'ng'] }, 'nrbkqbrn/pppppppp/8/8/8/8/PPPPPPPP/NRBKQBRN w - - 0 1'), ['a1', 'd1', 'h1']);
   assert.deepEqual(lauf('', { w: ['ra', 'rh'] }, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1'), ['h1']);
+});
+
+test('Kontoauszug: Summe ist das Guthaben, Erfolge stehen am Tag, an dem sie kamen', () => {
+  const D = 24 * H, T0 = Date.UTC(2027, 0, 4, 9), games = {}; for (let i = 0; i < 24; i++) games['g' + String(i).padStart(2, '0')] = g(i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', i % 5 ? (i % 2 ? '1-0' : '0-1') : (i % 2 ? '0-1' : '1-0'), T0 + (i >> 2) * D + i * H / 10, { n: 40, moves: '' });
+  for (let i = 0; i < 4; i++) games['s' + i] = g('a', 'c', '1-0', T0 + i, { modus: 'nebel' }); games.w = g('b', 'c', '1-0', T0 + 3 * D); games.w2 = g('b', 'c', '1-0', T0 + 4 * D);
+  const players = P({ a: { name: 'A', taler: { kauf: { 'emoji-ufo': T0 + 2 * D, 'rahmen-bronze': T0 + 3 * D }, zurueck: { z: { w: 'gold-pa', von: T0 + D, ts: T0 + 2 * D } }, wette: { w: { auf: 'b', n: 20, q: 1.5, bei: 2, ts: T0 + 2 * D }, w2: { auf: 'c', n: 10, q: 2, bei: 2, ts: T0 + 3 * D } }, kopf: { k: { auf: 'b', n: 15, ts: T0 } }, gabe: { q: { an: 'b', n: 5, ts: T0 + D } }, pass: { '2027-01': T0 + 4 * D }, name: { x: { von: 'X', auf: 'Y', ts: T0 }, y: { von: 'Y', auf: 'A', ts: T0 + 5 * D } } } }, c: { name: 'C', taler: { geschenk: { a: { an: 'a', n: 50, ts: T0 } } } } });
+  for (const p of ['a', 'b', 'c']) {
+    const jetzt = T0 + 9 * D, W = berechne(games), L = leiter(W, jetzt), hat = erfolgsstand(p, W, {}, L, jetzt).hat, c = { players, games, W, L, hat, pokale: 1, jetzt, admin: 'c', pass: pass(p, { W, t: players[p].taler, jetzt }) }, k = konto(p, c), l = auszug(p, { ...c, titel: [{ art: 'monat', text: 'x', ts: T0 }] });
+    assert.equal(l[0].stand, k.summe - k.aus, p); assert.equal(l.reduce((a, x) => a + x.n, 0), k.summe - k.aus); assert.ok(l.every((x, i) => Number.isFinite(x.ts) && (!i || x.ts <= l[i - 1].ts)));
+    if (p === 'a') { assert.ok(c.pass.taler > 0); assert.equal(l.find(x => x.was === 'Die erste gewertete Partie gespielt' || x.was === 'Eröffnung').ts, games.g00.end); assert.deepEqual(new Set(l.map(x => x.art)).size >= 13, true); }
+  }
 });

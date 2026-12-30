@@ -19,6 +19,7 @@ export function namenFehler(players, ich, neu) {
 const liste = t => Object.values(t?.name || {}).filter(x => x?.auf).sort((a, b) => a.ts - b.ts);
 const eigene = t => liste(t).filter(x => !x.admin);
 export const namenKosten = t => Math.max(0, eigene(t).length - 1) * NAME_PREIS;
+export const namenZahlungen = t => eigene(t).slice(1).map(x => x.ts);
 export const naechsterPreis = t => eigene(t).length ? NAME_PREIS : 0;
 export const ersterName = t => liste(t)[0]?.von ?? null;
 // Letzte Änderung durch den Verwalter, sofern danach keine eigene kam: { von, auf, ts }

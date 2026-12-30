@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [33, '2026-12-30T23:00Z', 'Kontoauszug und mehr Taler', ['Pro Tag zählen jetzt 5 statt 3 Partien gegen dieselbe Person für Taler. Das gilt auch rückwirkend.', 'Im Laden zeigt der Kontoauszug jede Einnahme und Ausgabe mit dem Stand danach.', 'Bringt eine Partie keine Taler, steht jetzt dabei, warum.']],
   [32, '2026-12-30T22:26Z', 'Emoji-Auftritte neu gezeichnet', ['Alle 17 Emojis aus dem Laden haben einen neuen, richtig animierten Auftritt, der auf jedem Handy gleich aussieht.', 'Der Dino stampft und brüllt, das Feuerwerk knallt am Himmel, die Schnecke kriecht vorwärts. Ansehen geht im Laden kostenlos.']],
   [31, '2026-12-30T22:02Z', 'Schachmatt ist nicht mehr zu übersehen', ['Bei Matt kippt der König um und bleibt liegen, in jedem Design.', 'Dazu steht kurz groß auf dem Brett, wer gewonnen hat.']],
   [30, '2026-12-30T21:46Z', 'Alle dürfen mitreden', ['Im Chat einer Partie können jetzt auch Zuschauer schreiben und mitlesen.', 'Was ihr dort vorher zu zweit geschrieben habt, sehen weiterhin nur ihr beide.', 'Stören dich Hinweise von Zuschauern? In der Partie auf die Glocke tippen.']],

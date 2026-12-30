@@ -56,6 +56,7 @@ Solange in `public/config.js` `null` steht, läuft eine Demo ohne Datenbank.
 | Animationen | `public/js/effekte.js` |
 | Materialfiguren | `tools/figuren2d.js` → `public/bilder/figuren` |
 | Bot | `public/js/engine.js` (Suche), `public/js/bot.js` (Hintergrundprozess) |
+| Taler / Kontoauszug | `public/js/taler.js` / `public/js/konto.js` |
 | Analyse / Wertungen / Push | `public/js/analyse.js` / `public/js/ehren.js` / `public/js/push.js`, `push-dienst/` |
 | Datenbank / Demo | `public/js/store.js` / `public/js/demo.js` |
 | Sicherheitsregeln (Quelle) | `tools/rules.js`, danach `npm run build:rules` |

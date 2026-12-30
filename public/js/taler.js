@@ -2,10 +2,10 @@
 // Gespeichert wird nur, was jemand gekauft, angelegt, ausgesetzt oder gewettet hat, jeweils unter players/<eigene pid>/taler.
 import { ERFOLGE } from './ehren.js';
 import { erwartung } from './elo.js';
-import { namenKosten } from './namen.js';
+import { NAME_PREIS, namenKosten, namenZahlungen } from './namen.js';
 
 export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 } };
-const PAAR_AM_TAG = 3, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
+export const PAAR_AM_TAG = 5, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
 export const KOPF_FRIST = 30 * 864e5, KOPF_MIN = 10, KOPF_MAX = 200, WETT_ZUEGE = 10, WETT_MAX = 50, QUOTE_MAX = 4;
 const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
 
@@ -149,28 +149,31 @@ export function trost(p, W) {
 
 // ---------- Guthaben ----------
 // hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
+// posten: einzelne Buchungen für den Kontoauszug (Erfolge, Pokale und Dienstpass ergänzt konto.js), ohne: Partien über der Tagesgrenze
 export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass }) {
-  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set(), posten = [], ohne = {}, buche = (art, ts, n, x) => posten.push({ art, ts, n, ...x });
   const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
   for (const [id, g] of W.liste) if (mit(g)) {
     const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;
-    if (tage[t] > PARTIEN_AM_TAG || paare[k] > PAAR_AM_TAG) continue;
-    ein.partien += partie[id] = LOHN.partie + (siegt(g) ? LOHN.sieg : 0);
+    const b = { id, wer: g.w === p ? g.b : g.w, erg: siegt(g) ? 'sieg' : g.res === '1/2-1/2' ? 'remis' : 'nieder' };
+    if (paare[k] > PAAR_AM_TAG || tage[t] > PARTIEN_AM_TAG) { ohne[id] = paare[k] > PAAR_AM_TAG ? { art: 'paar', max: PAAR_AM_TAG, nr: paare[k], wer: b.wer } : { art: 'tag', max: PARTIEN_AM_TAG, nr: tage[t] }; buche('partie', g.end, 0, b); continue; }
+    ein.partien += partie[id] = LOHN.partie + (siegt(g) ? LOHN.sieg : 0); buche('partie', g.end, partie[id], b);
   }
-  for (const x of trost(p, W)) { ein.trost += x.n; partie[x.id] = (partie[x.id] || 0) + x.n; }
-  for (const [id, g] of W.spass || []) if (mit(g)) { const t = TAG.format(g.end); if ((spassT[t] = (spassT[t] || 0) + 1) <= SPASS_AM_TAG) ein.spass += partie[id] = siegt(g) ? LOHN.spassSieg : LOHN.spass; }
+  for (const x of trost(p, W)) { ein.trost += x.n; buche('trost', x.ts, x.n, { id: x.id, wer: x.gegen }); partie[x.id] = (partie[x.id] || 0) + x.n; }
+  for (const [id, g] of W.spass || []) if (mit(g)) { const t = TAG.format(g.end); const b = { id, wer: g.w === p ? g.b : g.w }; if ((spassT[t] = (spassT[t] || 0) + 1) <= SPASS_AM_TAG) { ein.spass += partie[id] = siegt(g) ? LOHN.spassSieg : LOHN.spass; buche('spass', g.end, partie[id], b); } else { ohne[id] = { art: 'spass', max: SPASS_AM_TAG, nr: spassT[t] }; buche('spass', g.end, 0, b); } }
   for (const x of L.thron) if (x.p === p) {
-    ein.thron += Math.max(0, Math.floor(((x.bis ?? jetzt) - x.von) / 864e5)) * LOHN.throntag;
-    const t = TAG.format(x.von); if (x.id && !thronT.has(t)) { thronT.add(t); ein.thron += LOHN.thron; partie[x.id] = (partie[x.id] || 0) + LOHN.thron; }
+    const d = Math.max(0, Math.floor(((x.bis ?? jetzt) - x.von) / 864e5)); ein.thron += d * LOHN.throntag; if (d) buche('throntage', x.von + d * 864e5, d * LOHN.throntag, { tage: d });
+    const t = TAG.format(x.von); if (x.id && !thronT.has(t)) { thronT.add(t); ein.thron += LOHN.thron; buche('thron', x.von, LOHN.thron, { id: x.id }); partie[x.id] = (partie[x.id] || 0) + LOHN.thron; }
   }
   for (const k of hat) if (ERFOLGE[k]) ein.erfolge += LOHN.erfolg[ERFOLGE[k][2]];
   let aus = pass?.aus || 0; const t = players[p]?.taler;
-  for (const x of gaben(players)) { if (x.von === p) aus += x.n; if (x.an === p && !x.ware) ein.geschenke += x.n; }
-  aus += namenKosten(t);
-  for (const k of Object.keys(t?.kauf || {})) aus += preisVon(k);
-  for (const z of Object.values(t?.zurueck || {})) if (z?.w?.startsWith('gold-')) aus += preisVon(z.w) - zurueckWert(z.w);
-  for (const k of kopfgelder(players, W, jetzt)) { if (k.von === p && k.stand !== 'verfallen') aus += k.n; if (k.wer === p) { ein.kopf += k.n; partie[k.partie] = (partie[k.partie] || 0) + k.n; } }
-  for (const x of wetten(players, games)) if (x.von === p) { const d = x.aus - x.n; if (d > 0) ein.wetten += d; else aus -= d; }
+  for (const x of geschenke(players, admin)) if (x.an === p) buche('verwalter', x.ts, x.n, { grund: x.grund });
+  for (const x of gaben(players)) { if (x.von === p) { aus += x.n; buche('schenkt', x.ts, -x.n, { wer: x.an, ware: x.ware }); } if (x.an === p && !x.ware) { ein.geschenke += x.n; buche('bekommt', x.ts, x.n, { wer: x.von, grund: x.grund }); } }
+  aus += namenKosten(t); for (const ts of namenZahlungen(t)) buche('name', ts, -NAME_PREIS);
+  for (const [k, ts] of Object.entries(t?.kauf || {})) if (preisVon(k)) { aus += preisVon(k); buche('kauf', ts, -preisVon(k), { ware: k }); }
+  for (const z of Object.values(t?.zurueck || {})) if (z?.w?.startsWith('gold-')) { aus += preisVon(z.w) - zurueckWert(z.w); buche('kauf', z.von, -preisVon(z.w), { ware: z.w }); buche('zurueck', z.ts, zurueckWert(z.w), { ware: z.w }); }
+  for (const k of kopfgelder(players, W, jetzt)) { if (k.von === p) { buche('kopf', k.ts, -k.n, { wer: k.auf }); if (k.stand === 'verfallen') buche('kopfweg', k.bis, k.n, { wer: k.auf }); else aus += k.n; } if (k.wer === p) { ein.kopf += k.n; buche('kopfgeld', games[k.partie].end, k.n, { id: k.partie, wer: k.auf }); partie[k.partie] = (partie[k.partie] || 0) + k.n; } }
+  for (const x of wetten(players, games)) if (x.von === p) { buche('wette', x.ts, -x.n, { id: x.id, wer: x.auf, stand: x.stand }); if (x.aus) buche('wetteaus', games?.[x.id]?.end ?? x.ts + 1, x.aus, { id: x.id, wer: x.auf, stand: x.stand }); const d = x.aus - x.n; if (d > 0) ein.wetten += d; else aus -= d; }
   const summe = Object.values(ein).reduce((a, b) => a + b, 0);
-  return { ein, summe, aus, stand: Math.max(0, summe - aus), partie };
+  return { ein, summe, aus, stand: Math.max(0, summe - aus), partie, posten, ohne };
 }

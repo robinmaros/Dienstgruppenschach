@@ -17,6 +17,7 @@ import * as Fr from './frist.js';
 import { schnitt } from './start.js';
 import * as Em from './emoji.js';
 import * as Ch from './chat.js';
+import { auszug } from './konto.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
 
@@ -64,7 +65,10 @@ const beiname = p => { const t = an(p).titel; return t ? `<em class="beiname">${
 const muenze = '<svg class="muenze" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#b87812"/><circle cx="12" cy="11.4" r="10.4" fill="#f5c542"/><circle cx="12" cy="11.4" r="7.9" fill="none" stroke="#c98a18" stroke-width="1.3"/><path d="M7.4 14.6h9.2l.9-6-3 2L12 6.8 9.500 10.600l-3-2z" fill="#a86a0c"/></svg>';
 const taler = n => `<span class="taler">${muenze}${n}</span>`;
 let kontoC = null; // wird bei jeder Änderung der Daten neu berechnet
-const konto = () => kontoC ??= Ta.konto(ich, { players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now(), admin: S.admin, pass: passVon(ich) });
+const kontoDaten = () => ({ players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now(), admin: S.admin, pass: passVon(ich) });
+const konto = () => kontoC ??= Ta.konto(ich, kontoDaten());
+// Warum eine Partie keine Taler gebracht hat, sonst ''
+const ohneText = id => { const x = konto().ohne[id]; return !x ? '' : `${konto().partie[id] ? '' : 'Keine Taler: '}Pro Tag zählen ${x.max} ${x.art === 'spass' ? 'Spaßpartien' : x.art === 'paar' ? `Partien gegen ${nm(x.wer)}` : 'Partien'}, das war die ${x.nr}.`; };
 const gesucht = () => { const m = {}; for (const k of Ta.kopfgelder(S.players, W, store.now())) if (k.stand === 'offen' && !S.players[k.auf].off) (m[k.auf] ??= { p: k.auf, n: 0, von: [] }, m[k.auf].n += k.n, m[k.auf].von.push(k.von)); return Object.values(m).sort((a, b) => b.n - a.n); };
 const kopfAuf = p => gesucht().find(x => x.p === p)?.n || 0;
 const steckbrief = x => `<a class="steckbrief" href="#spieler-${esc(x.p)}"><span>Gesucht</span>${pbild(x.p, 'gr')}<b>${nm(x.p)}</b>${taler(x.n)}</a>`;
@@ -898,8 +902,8 @@ const gemeldetFuer = id => aktive().filter(p => S.players[p].dabei?.[id]);
 // Alle Titel: { pid: [{ art, text }] }
 function titel() {
   const t = {}, gib = (p, x) => (t[p] ??= []).push(x);
-  for (const [id, x] of Object.entries(turniere())) if (x.start) for (const p of Eh.turnierStand(x, W).sieger) gib(p, { art: 'turnier', text: x.name, id });
-  for (const m of Eh.meister(L, store.now())) gib(m.p, { art: 'monat', text: Eh.monatsname(m.monat) });
+  for (const [id, x] of Object.entries(turniere())) if (x.start) for (const p of Eh.turnierStand(x, W).sieger) gib(p, { art: 'turnier', text: x.name, id, ts: x.ende || Math.max(...Eh.turnierStand(x, W).paare.map(q => q.g?.end || 0)) });
+  for (const m of Eh.meister(L, store.now())) gib(m.p, { art: 'monat', text: Eh.monatsname(m.monat), ts: m.ende });
   return t;
 }
 const pokal = art => `<svg class="pokal ${art}" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5.6 5.6 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5.6 5.6 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z"/></svg>`;
@@ -1087,7 +1091,7 @@ function spielBild() {
     schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
-  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}${dabei(g) && konto().partie[id] ? `<span class="auf">${taler(`+${konto().partie[id]}`)}${passVon(ich).partie[id] ? ` <a class="passpkt" href="#pass">+${passVon(ich).partie[id]} Passpunkte</a>` : ''}</span>` : ''}`;
+  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}${dabei(g) && konto().partie[id] ? `<span class="auf">${taler(`+${konto().partie[id]}`)}${passVon(ich).partie[id] ? ` <a class="passpkt" href="#pass">+${passVon(ich).partie[id]} Passpunkte</a>` : ''}</span>` : ''}${dabei(g) && konto().ohne[id] ? `<span class="ohne">${ohneText(id)}</span>` : g.kind === 'bot' && dabei(g) ? '<span class="ohne">Partien gegen den Bot bringen keine Taler.</span>' : ''}`;
   else if (vs) status = `<b>${zugText(vs.z)}?</b> ${vs.verdacht ? 'Die App fragt nach, falls das ein Versehen beim Entsperren war.' : ''}<span class="zugfrage"><button class="b" data-a="zugnein">Zurück</button><button class="b voll" data-a="zugja">Ziehen</button></span>`;
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
   else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : g.tc || g.kind === 'bot' ? '' : `${frist(g)} für deinen Zug`.replace('noch', 'Noch')}`;
@@ -1222,12 +1226,21 @@ function vLaden() {
     ${regal === 'orden' ? '<p>Das alles kannst du nur anderen schenken. Orden hängen danach für alle sichtbar am Profil, auch mehrmals.</p>' : ''}
     ${regal === 'gold' ? '' : teile.map(([titel, art, l]) => `${titel ? `<h3>${titel}</h3>` : ''}<div class="waren w-${art}">${l.map(kachel).join('')}</div>`).join('')}
     <h2>So verdienst du Taler</h2><ul class="liste lohn">${[['Gewertete Partie', L_.partie], ['Sieg, zusätzlich', L_.sieg], ['Niederlage: Trostpäckchen, zusätzlich', '5 bis 50'], ['Thron erobert', L_.thron], ['Jeder Tag auf dem Thron', L_.throntag], ['Erfolg in Bronze, Silber, Gold', Object.values(L_.erfolg).join(' / ')], ['Turniersieg oder Monatspokal', L_.pokal], ['Spaßpartie, bei Sieg', `${L_.spass} / ${L_.spassSieg}`]].map(([a, b]) => `<li><div>${a}</div>${taler(b)}</li>`).join('')}</ul>
-    <p class="klein">Pro Tag zählen höchstens 10 gewertete Partien, davon 3 gegen dieselbe Person, und 3 Spaßpartien. Taler sind reines Spielgeld und bringen am Brett keinen Vorteil.</p>
-    <h2>Dein Konto</h2><ul class="liste lohn">${Object.entries(c.ein).filter(([, n]) => n).map(([k, n]) => `<li><div>${EIN[k]}</div>${taler(`+${n}`)}</li>`).join('')}${c.aus ? `<li><div>Ausgegeben, verschenkt und verwettet</div>${taler(`−${c.aus}`)}</li>` : ''}<li><div><b>Guthaben</b></div>${taler(c.stand)}</li></ul>
+    <p class="klein">Pro Tag zählen höchstens ${Ta.PARTIEN_AM_TAG} gewertete Partien, davon ${Ta.PAAR_AM_TAG} gegen dieselbe Person, und ${Ta.SPASS_AM_TAG} Spaßpartien. Taler sind reines Spielgeld und bringen am Brett keinen Vorteil.</p>
+    <h2>Dein Konto</h2><ul class="liste lohn">${Object.entries(c.ein).filter(([, n]) => n).map(([k, n]) => `<li><div>${EIN[k]}</div>${taler(`+${n}`)}</li>`).join('')}${c.aus ? `<li><div>Ausgegeben, verschenkt und verwettet</div>${taler(`−${c.aus}`)}</li>` : ''}<li><div><b>Guthaben</b></div>${taler(c.stand)}</li></ul><p><a class="b breit" href="#auszug">Kontoauszug ansehen</a></p>
     ${gs.length ? `<h2>Geschenke vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${esc(x.grund)}, ${wann(x.ts)}</p></div>${taler(x.n)}${S.admin === ich ? `<button class="b" data-a="geschenkweg" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
     ${meineG.length ? `<h2>Deine Geschenke</h2><ul class="liste">${meineG.map(x => `<li><div><b>${x.von === ich ? `An ${nm(x.an)}` : `Von ${nm(x.von)}`}</b><p>${[x.ware ? wareName(x.ware) : '', esc(x.grund), wann(x.ts)].filter(Boolean).join(', ')}</p></div>${x.von === ich ? taler(`−${x.n}`) : x.ware ? '' : taler(`+${x.n}`)}</li>`).join('')}</ul>` : ''}
     ${meineK.length ? `<h2>Deine Kopfgelder</h2><ul class="liste">${meineK.map(k => `<li><div><b>${nm(k.auf)}</b><p>${k.stand === 'offen' ? `offen bis ${new Date(k.bis).toLocaleDateString('de-DE')}` : k.stand === 'verfallen' ? 'nicht geholt, Taler zurück' : `kassiert von ${nm(k.wer)}`}</p></div>${taler(k.n)}</li>`).join('')}</ul>` : ''}
     ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>${{ offen: `läuft noch, Quote ${zahl(x.q)}`, gewonnen: 'gewonnen', verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}</p></div>${taler(x.stand === 'gewonnen' ? `+${x.aus - x.n}` : x.stand === 'verloren' ? `−${x.n}` : x.n)}</li>`).join('')}</ul>` : ''}</main>`;
+}
+// Jede Buchung einzeln, neueste zuerst
+function vAuszug() {
+  const l = auszug(ich, { ...kontoDaten(), bot: S.players[ich]?.bot, titel: titel()[ich] || [] }), geg = x => nm(x.wer), ERG = { sieg: 'Sieg', remis: 'Remis', nieder: 'Niederlage' };
+  const text = { partie: x => `${ERG[x.erg]} gegen ${geg(x)}`, trost: x => `Trostpäckchen, Niederlage gegen ${geg(x)}`, spass: x => `Spaßpartie gegen ${geg(x)}`, thron: () => 'Thron erobert', throntage: x => `${x.tage} ${x.tage === 1 ? 'Tag' : 'Tage'} auf dem Thron`, erfolg: x => `Erfolg „${x.was}“`, pokal: x => `Pokal: ${esc(x.was)}`, verwalter: x => `Geschenk vom Verwalter${x.grund ? `: ${esc(x.grund)}` : ''}`, schenkt: x => `Geschenk an ${geg(x)}${x.ware ? `: ${wareName(x.ware)}` : ''}`, bekommt: x => `Geschenk von ${geg(x)}${x.grund ? `: ${esc(x.grund)}` : ''}`, name: () => 'Name geändert', kauf: x => `Gekauft: ${wareName(x.ware)}`, zurueck: x => `Zurückgegeben: ${wareName(x.ware)}`, kopf: x => `Kopfgeld auf ${geg(x)} ausgesetzt`, kopfweg: x => `Kopfgeld auf ${geg(x)} nicht geholt, zurück`, kopfgeld: x => `Kopfgeld auf ${geg(x)} kassiert`, wette: x => `Wette auf ${geg(x)}${{ offen: ', läuft noch', verloren: ', verloren' }[x.stand] || ''}`, wetteaus: x => x.stand === 'gewonnen' ? `Wette auf ${geg(x)} gewonnen` : `Wette auf ${geg(x)}, Einsatz zurück`, pass: () => 'Belohnung aus dem Dienstpass', goldspur: () => 'Goldspur im Dienstpass' };
+  let tag = '';
+  const zeile = x => { const t = tagName(x.ts), kopf_ = t === tag ? '' : `${tag ? '</ul>' : ''}<h2>${t}</h2><ul class="liste ausz">`, da = x.id && S.games[x.id]; tag = t; return `${kopf_}<li><div>${da ? `<a href="#spiel-${esc(x.id)}">${text[x.art](x)}</a>` : text[x.art](x)}<small>${uhrzeit(x.ts)}${x.n ? '' : `. ${ohneText(x.id)}`}</small></div><div class="betrag"><b class="${x.n > 0 ? 'plus' : x.n ? 'minus' : ''}">${x.n > 0 ? '+' : x.n ? '−' : ''}${Math.abs(x.n)}</b><small>Stand ${Math.max(0, x.stand)}</small></div></li>`; };
+  return `<main><p><a href="#laden">Zurück zum Laden</a></p><h1>Kontoauszug</h1><p>Dein Guthaben: ${taler(konto().stand)}</p>${l.length ? l.slice(0, mehr).map(zeile).join('') + '</ul>' : '<p class="leer">Noch keine Buchungen. Spiel deine erste Partie!</p>'}${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}
+    <p class="klein">Dein Guthaben wird nie zurückgesetzt. Löscht der Verwalter eine Partie, verschwinden auch die Taler daraus.</p></main>`;
 }
 function vSpiel(id) {
   const g = hole(id);
@@ -1272,7 +1285,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'pass' ? vPass() : h === 'chat' ? vChat() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'pass' ? vPass() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);

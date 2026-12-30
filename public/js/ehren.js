@@ -42,7 +42,7 @@ export function thronzeit(L, m, jetzt) {
 // Abgeschlossene Monate mit ihrem Meister, neueste zuerst
 export function meister(L, jetzt) {
   const r = []; if (!L.thron.length) return r;
-  for (let m = monat(L.thron[0].von), nun = monat(jetzt); m < nun; m = danach(m)) { const [o] = thronzeit(L, m, jetzt); if (o) r.unshift({ monat: m, ...o }); }
+  for (let m = monat(L.thron[0].von), nun = monat(jetzt); m < nun; m = danach(m)) { const [o] = thronzeit(L, m, jetzt); if (o) r.unshift({ monat: m, ende: anfang(danach(m)), ...o }); }
   return r;
 }
 
