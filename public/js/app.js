@@ -503,6 +503,9 @@ const akt = {
     tu({ [`players/${ich}/reakt`]: { g: offen, e, t: store.TS } }); dabei(g) ? zeigeReakt(ich, e) : zeigeZuruf(ich, e);
     const id = offen; setTimeout(() => offen === id && $('#spiel') && spielBild(), reaktSperre(g) + 30);
   },
+  werte() {
+    zeigeDlg(`<div><h2>Was ist welche Figur wert?</h2><ul class="liste werte">${[...'pnbrq'].map(t => `<li>${figur('w', t)}<div>${FIGNAME[t]}</div><b>${WERT[t]} ${WERT[t] === 1 ? 'Punkt' : 'Punkte'}</b></li>`).join('')}<li>${figur('w', 'k')}<div>König</div><b>unbezahlbar</b></li></ul><p>Unter jedem Namen siehst du, was die Person geschlagen hat. „+3“ heißt: Ihre Figuren auf dem Brett sind zusammen 3 Punkte mehr wert.</p><p class="klein">Die Punkte sind nur eine Orientierung. Gewonnen hat, wer mattsetzt.</p><button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
+  },
   zugja() { const v = vorschlag; vorschlag = null; if (v && v.id === offen && v.n === hole(offen)?.n) ziehe([v.z], true); },
   zugnein() { vorschlag = null; spielBild(); },
   fragen() {
@@ -927,7 +930,13 @@ function spielBild() {
   const meine_ = live && g.modus === 'nebel' && dabei(g) ? farbe(g, ich) : null, seh = meine_ && Mo.sicht(P.fens[i], meine_), zeigFen = seh ? Mo.nebelFen(P.fens[i], meine_, seh) : P.fens[i];
   const lz = i ? P.zuege[i - 1] : null, letzter = lz && (!seh || lz.color === meine_) ? [lz.from, lz.to] : null, dr = f => g.modus === 'drei' ? `<small class="dr">${Mo.schachs(P.zuege.slice(0, i), f)} von 3 Schachs</small>` : '';
   let mat = 0; if (!seh) for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
-  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${pbild(p, '', true)}${wer(p, `<b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${dr(f)}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
+  // Geschlagene Figuren, Bauern zuerst; daneben der Vorsprung in Punkten
+  const beute = (f, m) => {
+    const l = seh ? [] : P.zuege.slice(0, i).filter(z => z.color === f && z.captured).map(z => z.captured).sort((a, b) => 'pnbrq'.indexOf(a) - 'pnbrq'.indexOf(b)); if (!l.length && !(m > 0)) return '';
+    const gruppen = [...'pnbrq'].map(t => l.filter(x => x === t)).filter(x => x.length);
+    return `<button type="button" class="beute" data-a="werte" aria-label="Geschlagen: ${gruppen.map(x => `${x.length} ${FIGNAME[x[0]]}`).join(', ') || 'nichts'}${m > 0 ? `, ${m} Punkte Vorsprung` : ''}. Was zählt wie viel?">${gruppen.map(x => `<i>${x.map(t => figur(f === 'w' ? 'b' : 'w', t)).join('')}</i>`).join('')}${m > 0 ? `<b>+${m}</b>` : ''}</button>`;
+  };
+  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${pbild(p, '', true)}<div class="mitte">${wer(p, `<b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${beute(f, m)}</div>${dr(f)}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
   const a = !live && analysen.get(aKey(g))?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
   const vs = vorschlagJetzt(id, g), rat = vs ? vs.z.from + vs.z.to : live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
