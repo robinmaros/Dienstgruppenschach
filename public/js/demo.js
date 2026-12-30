@@ -1,5 +1,6 @@
 // Demo ohne Datenbank: alles bleibt im Arbeitsspeicher, die Gegner ziehen zufällig.
 import { Chess } from '../vendor/chess.js';
+import { zusatz, sonderende } from './modi.js';
 
 const TS = { '.sv': 'timestamp' };
 export function demoStore() {
@@ -28,16 +29,17 @@ export function demoStore() {
     if (!ich) return;
     for (const [id, o] of Object.entries(db.offers)) if (o.from === ich) {
       const g = o.to === '*' ? 'kim' : o.to, w = o.col === 'w' || (o.col === 'r' && Math.random() < .5) ? ich : g;
-      return update({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? g : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: TS, last: TS } });
+      return update({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? g : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: TS, last: TS, ...zusatz(o, (o.geber === 'ich') === (w === ich) ? 'w' : 'b') } });
     }
     for (const [id, g] of Object.entries(db.games)) {
       if (g.status === 'pending' && g.by === ich) return update({ ['games/' + id]: { ...g, status: 'done' } });
       if (g.status !== 'live' || g.turn === ich || (g.w !== ich && g.b !== ich)) continue;
-      const c = new Chess(); for (const z of g.moves.split(' ').filter(Boolean)) c.move(z);
+      const c = new Chess(g.fen); for (const z of g.moves.split(' ').filter(Boolean)) c.move(z);
       const alle = c.moves({ verbose: true }), wert = z => 'pnbrqk'.indexOf(z.captured) + 1 + Math.random() * 1.5 + (z.san.includes('#') ? 99 : 0);
       const z = alle.sort((a, b) => wert(b) - wert(a))[0]; if (!z) continue;
       c.move(z);
-      const s = c.isCheckmate() ? { status: 'done', why: 'matt', res: g.w === ich ? '0-1' : '1-0', end: TS } : c.isGameOver() ? { status: 'done', why: 'remis', res: '1/2-1/2', end: TS } : {};
+      const art = sonderende(g.modus, c.history({ verbose: true }));
+      const s = art || c.isCheckmate() ? { status: 'done', why: 'matt', ...(art ? { art } : {}), res: g.w === ich ? '0-1' : '1-0', end: TS } : c.isGameOver() ? { status: 'done', why: 'remis', res: '1/2-1/2', end: TS } : {};
       const { draw, ...rest } = g;
       return update({ ['games/' + id]: { ...rest, moves: (g.moves + ' ' + z.from + z.to + (z.promotion || '')).trim(), n: g.n + 1, turn: ich, last: TS, ...s } });
     }

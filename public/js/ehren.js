@@ -1,6 +1,7 @@
 // Thron, Turniere und Erfolge. Alles wird aus den gewerteten Partien berechnet, gespeichert wird nur, wer an einem Turnier teilnimmt.
 import { Chess } from '../vendor/chess.js';
 import { START } from './elo.js';
+import { MODI } from './modi.js';
 
 const DATUM = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' });
 const STUNDE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' });
@@ -125,6 +126,8 @@ export const ERFOLGE = {
   nacht: ['Nachtschicht', 'Zwischen 0 und 5 Uhr online gewonnen', 1, 'k'],
   frueh: ['Frühschicht', 'Zwischen 5 und 7 Uhr online gewonnen', 1, 'k'],
   bot: ['Maschinenstürmer', 'Den starken Bot ohne Zurücknehmen besiegt und das Ergebnis geteilt', 3, 'n'],
+  spass: ['Spielkind', 'Eine Spaßpartie gegen jemanden gewonnen', 1, 'n'],
+  alles: ['Alles probiert', 'Jeden Spaß-Modus gegen jemanden gespielt', 2, 'q'],
   koenig: ['Chef macht’s selbst', 'Mit einem Königszug mattgesetzt', 3, 'k', true],
   patt: ['Ups, patt!', 'Eine Partie endete patt', 1, 'k', true],
   narr: ['Kalt erwischt', 'In unter 8 Zügen mattgesetzt worden', 1, 'p', true],
@@ -158,9 +161,10 @@ export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelAr
   for (const x of L?.thron || []) if (x.p === p) { if (x.vorher && x.id) gestuerzt++; sitz = Math.max(sitz, (x.bis ?? jetzt) - x.von); }
   if (titelArten.includes('monat')) hat.add('meister'); if (titelArten.includes('turnier')) hat.add('turnier');
   if (Object.values(botpartien).some(g => [g.w, g.b].includes('~4') && !g.hilfe && punkte(g, p) === 1)) hat.add('bot');
+  const modi = new Set(); for (const [, g] of W.spass || []) if (g.w === p || g.b === p) { modi.add(g.modus); if (punkte(g, p) === 1) hat.add('spass'); }
   const hoch = Math.max(START, ...W.stats[p]?.verlauf || []), leute = Object.keys(gegen).length;
   const zaehler = { p1: [n, 1], p10: [n, 10], p50: [n, 50], p100: [n, 100], sieg1: [siege, 1], s10: [siege, 10], s25: [siege, 25], s50: [siege, 50], serie3: [bestF, 3], serie: [bestF, 5], serie10: [bestF, 10], tag3: [bestTag, 3],
-    thron: [gestuerzt, 1], thron3: [gestuerzt, 3], fest: [Math.floor(sitz / 864e5), 30], runde: [leute, 5], runde10: [leute, 10], hand: [hand, 5], schwarz: [schwarz, 5], e1300: [hoch - START, 100], e1400: [hoch - START, 200], e1500: [hoch - START, 300] };
+    thron: [gestuerzt, 1], thron3: [gestuerzt, 3], fest: [Math.floor(sitz / 864e5), 30], alles: [modi.size, Object.keys(MODI).length], runde: [leute, 5], runde10: [leute, 10], hand: [hand, 5], schwarz: [schwarz, 5], e1300: [hoch - START, 100], e1400: [hoch - START, 200], e1500: [hoch - START, 300] };
   const stand = {}; for (const [k, [ist, soll]] of Object.entries(zaehler)) if (ist >= soll) hat.add(k); else if (soll > 1) stand[k] = [Math.max(0, ist), soll];
   return { hat, stand };
 }

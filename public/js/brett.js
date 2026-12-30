@@ -33,7 +33,7 @@ export function brett(el, onZug, fx) {
     felder.forEach((b, i) => {
       const f = FELD(i, st.flip), p = m[f], x = i & 7, y = i >> 3;
       b.dataset.f = f;
-      b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && 'letzt', f === wahl && 'wahl', p && st.schach === p && 'schach',
+      b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && 'letzt', f === wahl && 'wahl', p && st.schach === p && 'schach', st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
         zs.some(z => z.to === f) && (p ? 'schlag' : 'ziel'), ziele(f).length && 'kann'].filter(Boolean).join(' ');
       b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}` : ''));
       const html = (p ? figur(p[0], p[1]) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');

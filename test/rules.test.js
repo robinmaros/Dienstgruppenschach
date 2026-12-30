@@ -95,6 +95,13 @@ test('Regeln', async t => {
     await nein(b.up({ 'players/anna/push/url': 'https://boese.example/' }), 'Weiterleiter umbiegen'); await nein(c.up({ 'players/ben/geraete/g1': null }), 'fremdes Gerät löschen');
     const fremd = await geraet(); await nein(fremd.get('players/anna/push'), 'Schlüssel ohne Gruppencode lesen');
   });
+  await t.test('Spaßpartie mit Zusatzfeldern, Joker und Sonderende', async () => {
+    await b.up({ 'offers/m': { ...offer('ben', 'cem'), col: 'w', modus: 'huegel' } });
+    await c.up({ 'offers/m': null, 'games/m': { ...spiel('ben', 'cem'), modus: 'huegel', fen: '4k3/8/8/8/8/3K4/8/7R w - - 0 1' } });
+    let s = await a.get('games/m'); await b.up({ 'games/m': { ...s, joker: { w: true } } }); s = await a.get('games/m');
+    await b.up({ 'games/m': { ...s, moves: 'd3d4', n: 1, turn: 'cem', last: TS(), status: 'done', why: 'matt', art: 'huegel', res: '1-0', end: TS() } });
+    assert.equal((await a.get('games/m')).art, 'huegel');
+  });
   await t.test('PIN zurücksetzen', async () => {
     await a.up({ 'pins/ben': null }); await nein(b.up({ 'players/ben/name': 'Ben' }), 'alte Sitzung gilt weiter');
     await b.up({ 'pins/ben': P('7') }); await b.up({ ['sessions/' + b.uid]: { pid: 'ben', pin: P('7') } });

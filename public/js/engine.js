@@ -162,24 +162,30 @@ export function denke(moves, stufe, { fen, zeit } = {}) {
   return text(wahl);
 }
 
-// Bewertet jede Stellung einer Partie: Wert in Hundertstel Bauern aus Sicht von Weiß und bester Zug
-export function* analysiere(moves, zeit = 250) {
-  lade(); killer = []; verlauf.fill(0); HF.fill(0);
-  for (let i = 0; i <= moves.length; i++) {
-    const tiefe0 = stapel.length; killer = [];
-    let l = sortiere(zuege(), 0, 0).filter(m => { const ok = mach(m); if (ok) zurueck(); return ok; }), wert = imSchach() ? -30000 : 0, best = null;
-    if (l.length) {
-      knoten = 0; ende = Infinity; const schluss = performance.now() + zeit;
-      try {
-        for (let t = 1; t < 30; t++) {
-          let a = -32000, bz = l[0];
-          for (const m of l) { mach(m); let v = a > -32000 ? -suche(t - 1, -a - 1, -a, 1) : 1e9; if (v > a) v = -suche(t - 1, -32000, -a, 1); zurueck(); if (v > a) { a = v; bz = m; } }
-          wert = a; best = bz; l = [bz, ...l.filter(m => m !== bz)]; ende = schluss; // die erste Runde läuft immer zu Ende
-          if (Math.abs(a) > 29000 || performance.now() > schluss) break;
-        }
-      } catch (e) { if (!(e instanceof Stopp)) throw e; while (stapel.length > tiefe0) zurueck(); }
-    }
-    yield { i, wert: wert * am, best: best && text(best) };
-    if (i < moves.length && !spiele(moves[i])) throw new Error('Ungültiger Zug ' + moves[i]);
+// Wert der aktuellen Stellung in Hundertstel Bauern aus Sicht von Weiß und bester Zug
+function stellung(zeit) {
+  const tiefe0 = stapel.length; killer = [];
+  let l = sortiere(zuege(), 0, 0).filter(m => { const ok = mach(m); if (ok) zurueck(); return ok; }), wert = imSchach() ? -30000 : 0, best = null;
+  if (l.length) {
+    knoten = 0; ende = Infinity; const schluss = performance.now() + zeit;
+    try {
+      for (let t = 1; t < 30; t++) {
+        let a = -32000, bz = l[0];
+        for (const m of l) { mach(m); let v = a > -32000 ? -suche(t - 1, -a - 1, -a, 1) : 1e9; if (v > a) v = -suche(t - 1, -32000, -a, 1); zurueck(); if (v > a) { a = v; bz = m; } }
+        wert = a; best = bz; l = [bz, ...l.filter(m => m !== bz)]; ende = schluss; // die erste Runde läuft immer zu Ende
+        if (Math.abs(a) > 29000 || performance.now() > schluss) break;
+      }
+    } catch (e) { if (!(e instanceof Stopp)) throw e; while (stapel.length > tiefe0) zurueck(); }
   }
+  return { wert: wert * am, best: best && text(best) };
+}
+const spieleVor = z => { if (!spiele(z)) throw new Error('Ungültiger Zug ' + z); };
+export function* analysiere(moves, zeit = 250, fen) {
+  lade(fen); killer = []; verlauf.fill(0); HF.fill(0);
+  for (let i = 0; i <= moves.length; i++) { yield { i, ...stellung(zeit) }; if (i < moves.length) spieleVor(moves[i]); }
+}
+// Trainer: Stellung vor und nach einem geplanten Zug
+export function pruefe(moves, zug, fen, zeit = 350) {
+  lade(fen); verlauf.fill(0); HF.fill(0); moves.forEach(spieleVor);
+  const vorher = stellung(zeit); spieleVor(zug); return { vorher, nachher: stellung(zeit) };
 }

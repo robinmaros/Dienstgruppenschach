@@ -1,5 +1,5 @@
 // Macht aus den Bewertungen der Engine verständliche Aussagen: Wo ist die Partie gekippt?
-const chance = w => 1 / (1 + 10 ** (-w / 400)); // Gewinnaussicht von Weiß, 0 bis 1
+export const chance = w => 1 / (1 + 10 ** (-w / 400)); // Gewinnaussicht von Weiß, 0 bis 1
 export const ARTEN = [[.3, 'Patzer', '??'], [.18, 'Fehler', '?'], [.1, 'Ungenau', '?!']];
 
 // werte[i] und beste[i] gehören zur Stellung vor dem Zug i (0 = Grundstellung), zuege ist die Liste der gespielten Züge (von-nach)

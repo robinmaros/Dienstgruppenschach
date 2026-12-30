@@ -7,12 +7,14 @@ import * as Fx from './effekte.js';
 import * as Eh from './ehren.js';
 import * as Pu from './push.js';
 import { schritte } from './tour.js';
-import { auswerten, inWorten } from './analyse.js';
+import * as Mo from './modi.js';
+import { auswerten, inWorten, chance } from './analyse.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const TAGE14 = 14 * 864e5;
 const ZEITEN = [[0, 0, 'Ohne Uhr'], [5, 0, '5 min'], [10, 0, '10 min'], [15, 10, '15 min + 10 s']];
+const ART = { huegel: 'Der König steht auf dem Hügel', drei: 'Drittes Schach' }, grund = g => ART[g.art] || WARUM[g.why] || '';
 const WARUM = { matt: 'Schachmatt', patt: 'Patt', remis: 'Remis', aufgabe: 'Aufgabe', einigung: 'Remis vereinbart', zeit: 'Zeit abgelaufen' };
 const merke = { get: k => { try { return localStorage.getItem('dgs-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('dgs-' + k, v); } catch {} } };
 
@@ -46,12 +48,12 @@ function wann(t) {
   return new Date(t).toLocaleDateString('de-DE');
 }
 const cache = new Map();
-function partie(moves) {
-  if (cache.has(moves)) return cache.get(moves);
-  const c = new Chess(), fens = [c.fen()], zuege = [];
+function partie({ moves, fen }) {
+  const k = (fen || '') + '|' + (moves || ''); if (cache.has(k)) return cache.get(k);
+  const c = new Chess(fen || undefined), fens = [c.fen()], zuege = [];
   let ok = true;
   try { for (const z of (moves || '').split(' ').filter(Boolean)) { const m = c.move({ from: z.slice(0, 2), to: z.slice(2, 4), promotion: z[4] }); zuege.push(m); fens.push(c.fen()); } } catch { ok = false; }
-  const r = { c, fens, zuege, ok }; cache.set(moves, r);
+  const r = { c, fens, zuege, ok }; cache.set(k, r);
   if (cache.size > 80) cache.delete(cache.keys().next().value);
   return r;
 }
@@ -123,7 +125,7 @@ const uhr = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms / 1000); return
 const abgelaufen = g => g.status === 'live' && g.kind === 'online' && g.n >= 2 && (g.tc ? rest(g, farbe(g, g.turn)) < -400 : store.now() - g.last > TAGE14);
 function zeitEnde(id, g) {
   const verl = farbe(g, g.turn), sieger = verl === 'w' ? 'b' : 'w';
-  const feld = partie(g.moves).c.fen().split(' ')[0].replace(/[^a-z]/gi, '');
+  const feld = partie(g).c.fen().split(' ')[0].replace(/[^a-z]/gi, '');
   const nurKoenig = [...feld].filter(x => sieger === 'w' ? x < 'a' : x > 'Z').length === 1;
   return tu({ ['games/' + id]: { ...g, status: 'done', why: 'zeit', res: nurKoenig ? '1/2-1/2' : verl === 'w' ? '0-1' : '1-0', end: store.TS } });
 }
@@ -139,9 +141,9 @@ setInterval(() => {
 
 // ---------- Aktionen ----------
 function nachZug(g, uci) {
-  const f = farbe(g, g.turn), moves = (g.moves + ' ' + uci).trim(), c = partie(moves).c;
+  const f = farbe(g, g.turn), moves = (g.moves + ' ' + uci).trim(), P = partie({ moves, fen: g.fen }), c = P.c, art = Mo.sonderende(g.modus, P.zuege);
   const neu = { ...g, moves, n: g.n + 1, turn: g.turn === g.w ? g.b : g.w, last: store.TS };
-  if (c.isCheckmate()) Object.assign(neu, { status: 'done', why: 'matt', res: f === 'w' ? '1-0' : '0-1', end: store.TS });
+  if (art || c.isCheckmate()) Object.assign(neu, { status: 'done', why: 'matt', ...(art ? { art } : {}), res: f === 'w' ? '1-0' : '0-1', end: store.TS });
   else if (c.isStalemate()) Object.assign(neu, { status: 'done', why: 'patt', res: '1/2-1/2', end: store.TS });
   else if (c.isDraw() || c.isThreefoldRepetition()) Object.assign(neu, { status: 'done', why: 'remis', res: '1/2-1/2', end: store.TS });
   return neu;
@@ -149,6 +151,7 @@ function nachZug(g, uci) {
 async function ziehe(z) {
   const id = offen, g = hole(id); if (!g || g.turn !== ich || g.status !== 'live') return;
   if (z.length > 1) { z = await umwandlung(z); if (!z) return render(); } else z = z[0];
+  if (id === 'bot' && g.trainer && !await trainerSagtJa(g, z)) return render();
   if (hole(id)?.moves !== g.moves || hole(id).status !== 'live') return render();
   const neu = nachZug(g, z.from + z.to + (z.promotion || ''));
   ply = null; ton(330);
@@ -156,10 +159,40 @@ async function ziehe(z) {
   if (g.tc && g.n >= 2) { const f = farbe(g, ich), t = rest(g, f); if (t <= 0) return; neu[f + 't'] = Math.round(t) + g.inc; }
   if (g.draw && g.draw !== ich) delete neu.draw;
   tu({ ['games/' + id]: neu }).then(ok => ok && sag(gegner(g), ...neu.status === 'done'
-    ? [neu.why === 'matt' ? 'Schachmatt' : 'Partie beendet', neu.why === 'matt' ? `${name(ich)} hat gewonnen: ${deutsch(z.san)}.` : `Remis gegen ${name(ich)}.`]
-    : ['Du bist dran', `${name(ich)} hat gezogen: ${deutsch(z.san)}${neu.draw === ich ? ' und bietet Remis an' : ''}.`], 'spiel-' + id));
+    ? [neu.why === 'matt' ? neu.art ? 'Partie verloren' : 'Schachmatt' : 'Partie beendet', neu.why === 'matt' ? `${name(ich)} hat gewonnen: ${deutsch(z.san)}.` : `Remis gegen ${name(ich)}.`]
+    : ['Du bist dran', `${name(ich)} hat gezogen${g.modus === 'nebel' ? '' : `: ${deutsch(z.san)}`}${neu.draw === ich ? ' und bietet Remis an' : ''}.`], 'spiel-' + id));
 }
 const DE = { K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S' }, deutsch = san => san.replace(/[KQRBN]/g, x => DE[x]);
+
+// Einmalige Frage an die Engine, unabhängig vom laufenden Bot
+async function frageEngine(m) {
+  const selbst = async () => { const E = await import('./engine.js'); return m.zug ? E.pruefe(m.moves, m.zug, m.fen) : { zug: E.denke(m.moves, m.stufe, { fen: m.fen }) }; };
+  try { return await new Promise((ja, nein) => { const w = new Worker(new URL('bot.js', import.meta.url), { type: 'module' }); w.onmessage = e => { w.terminate(); ja(e.data); }; w.onerror = e => { w.terminate(); nein(e); }; w.postMessage(m); }); } catch { return selbst(); }
+}
+const zugListe = g => g.moves.split(' ').filter(Boolean);
+const sanVon = (fen, u) => deutsch(new Chess(fen).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san);
+// Trainer: warnt vor groben Fehlern, bevor der Zug gespielt wird
+let tipp = null, prueft = false;
+async function trainerSagtJa(g, z) {
+  if (prueft) return false; prueft = true;
+  try {
+    const st = $('#status'); if (st) st.innerHTML = '<b>Der Trainer schaut kurz …</b>';
+    const u = z.from + z.to + (z.promotion || ''), vz = z.color === 'w' ? 1 : -1, x = await frageEngine({ moves: zugListe(g), zug: u, fen: g.fen || undefined });
+    if (offen !== 'bot' || bot !== g) return false;
+    const vor = x.vorher.wert * vz, nach = x.nachher.wert * vz; if (x.vorher.best === u || chance(vor) - chance(nach) < .13) return true;
+    const c = partie(g).c, danach = new Chess(c.fen()); danach.move(z); const antwort = x.nachher.best && sanVon(danach.fen(), x.nachher.best);
+    zeigeDlg(`<h2>Moment mal!</h2><p>${antwort ? `Nach <b>${esc(deutsch(z.san))}</b> kann der Bot <b>${esc(antwort)}</b> spielen.` : `<b>${esc(deutsch(z.san))}</b> ist keine gute Idee.`} ${nach < -29000 ? 'Dann wirst du bald matt.' : `Jetzt stehst du ${inWorten(vor)}, danach ${inWorten(nach)}.`}</p><button type="button" class="b voll breit" data-a="zu">Anderen Zug suchen</button><button type="button" class="b breit" id="tbesser">Guten Zug zeigen</button><button type="button" class="b breit" id="ttrotz">Trotzdem ziehen</button>`);
+    return await new Promise(r => { let ja = false; $('#ttrotz').onclick = () => { ja = true; dlg.close(); }; $('#tbesser').onclick = () => { tipp = { id: 'bot', n: g.n, zug: x.vorher.best }; dlg.close(); }; dlg.addEventListener('close', () => r(ja), { once: true }); });
+  } catch (e) { console.warn(e); return true; } finally { prueft = false; }
+}
+// ---------- Spaß-Modi ----------
+const modusWahl = (bot_, wert = '') => `<label class="feld">Spielart<select name="m" id="f-modus"><option value="">${bot_ ? 'Normal' : 'Normal, zählt für Thron und Elo'}</option>${Object.entries(Mo.MODI).filter(([, m]) => !bot_ || m[2]).map(([k, m]) => `<option value="${k}"${k === wert ? ' selected' : ''}>${m[0]}</option>`).join('')}</select></label><p class="klein" id="mwas"></p>
+  <div id="mvor" hidden><fieldset><legend>Wer spielt mit weniger?</legend>${wahl('vg', [['ich', 'Ich'], ['er', bot_ ? 'Der Bot' : 'Gegner']], bot_ ? 'er' : 'ich')}</fieldset><fieldset><legend>Ohne welche Figur?</legend>${wahl('vf', Object.entries(Mo.FIGUREN), 'q')}</fieldset></div>`;
+function modusBinde(normal) { const m = $('#f-modus'), f = () => { $('#mwas').textContent = m.value ? Mo.MODI[m.value][1] + (normal ? ' Zählt nicht für Thron und Elo.' : '') : normal; $('#mvor').hidden = m.value !== 'vorgabe'; }; m.onchange = f; f(); }
+const modusLies = d => !Mo.MODI[d.get('m')] ? {} : { modus: d.get('m'), ...(d.get('m') === 'vorgabe' ? { fig: d.get('vf'), geber: d.get('vg') } : {}) };
+const modusName = g => Mo.MODI[g?.modus]?.[0] || '';
+// Beschreibung einer Herausforderung aus Sicht dessen, der sie liest
+const rufModus = o => !modusName(o) ? '' : `<p><span class="mchip">${modusName(o)}</span> ${o.modus === 'vorgabe' ? `${(o.geber === 'ich') === (o.from === ich) ? 'Du spielst' : `${o.from === ich ? 'Gegner' : nm(o.from)} spielt`} ohne ${Mo.FIGUREN[o.fig] || 'Dame'}.` : Mo.MODI[o.modus][1]} Zählt nicht.</p>`;
 
 // ---------- Bot: läuft nur auf diesem Gerät und kommt nie in die Datenbank, außer man teilt das Ergebnis ----------
 let bot = null, arbeiter, botAuftrag = 0;
@@ -175,12 +208,12 @@ function botDran() {
   const g = bot; if (g?.status !== 'live' || !istBot(g.turn)) return;
   const id = ++botAuftrag, t0 = Date.now(), moves = g.moves.split(' ').filter(Boolean), stufe = +g.turn[1];
   const fertig = zug => setTimeout(() => { if (id !== botAuftrag || bot?.moves !== g.moves || bot.status !== 'live' || !zug) return; ton(440); botSetze(nachZug(bot, zug)); }, Math.max(0, 600 - (Date.now() - t0)));
-  const selbst = async () => fertig((await import('./engine.js')).denke(moves, stufe));
+  const selbst = async () => fertig((await import('./engine.js')).denke(moves, stufe, { fen: g.fen || undefined }));
   try {
     arbeiter ??= new Worker(new URL('bot.js', import.meta.url), { type: 'module' });
     arbeiter.onmessage = e => { if (e.data.id === botAuftrag) fertig(e.data.zug); };
     arbeiter.onerror = () => { arbeiter = { postMessage: selbst }; selbst(); };
-    arbeiter.postMessage({ id, moves, stufe });
+    arbeiter.postMessage({ id, moves, stufe, fen: g.fen || undefined });
   } catch { selbst(); }
 }
 const umwandlung = zs => new Promise(r => {
@@ -204,10 +237,11 @@ const akt = {
   zu: () => dlg.close(),
   bot() { if (bot?.status === 'live') location.hash = 'spiel-bot'; else akt.botneu(); },
   botneu() {
-    zeigeDlg(`<form><h2>Gegen den Bot</h2><fieldset><legend>Wie stark?</legend>${wahl('s', [[1, 'Neuling'], [2, 'Leicht'], [3, 'Mittel'], [4, 'Stark']], merke.get('stufe') || 2)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Botpartien zählen nicht für die Rangliste. Niemand sieht sie, außer du teilst das Ergebnis.</p><button class="b voll breit">Los geht’s</button></form>`);
+    zeigeDlg(`<form><h2>Gegen den Bot</h2><fieldset><legend>Wie stark?</legend>${wahl('s', [[1, 'Neuling'], [2, 'Leicht'], [3, 'Mittel'], [4, 'Stark']], merke.get('stufe') || 2)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset>${modusWahl(true, '')}<label class="haken"><input type="checkbox" name="tr"${merke.get('trainer') ? ' checked' : ''}><span><b>Trainer</b><small>Warnt dich, bevor du einen groben Fehler machst</small></span></label><p class="klein">Botpartien zählen nicht für die Rangliste. Niemand sieht sie, außer du teilst das Ergebnis.</p><button class="b voll breit">Los geht’s</button></form>`);
+    modusBinde('');
     dlg.querySelector('form').onsubmit = e => {
-      e.preventDefault(); const d = new FormData(e.target), b = '~' + d.get('s'), c = d.get('c'), weiss = c === 'w' || (c === 'r' && Math.random() < .5); merke.set('stufe', d.get('s')); dlg.close();
-      ply = null; botAuftrag++; botSetze({ kind: 'bot', status: 'live', w: weiss ? ich : b, b: weiss ? b : ich, turn: weiss ? ich : b, moves: '', n: 0, tc: 0, start: Date.now(), last: Date.now() });
+      e.preventDefault(); const d = new FormData(e.target), b = '~' + d.get('s'), c = d.get('c'), weiss = c === 'w' || (c === 'r' && Math.random() < .5); merke.set('stufe', d.get('s')); merke.set('trainer', d.get('tr') ? '1' : ''); const mo = modusLies(d); dlg.close(); tipp = null;
+      ply = null; botAuftrag++; botSetze({ kind: 'bot', status: 'live', w: weiss ? ich : b, b: weiss ? b : ich, turn: weiss ? ich : b, moves: '', n: 0, tc: 0, start: Date.now(), last: Date.now(), ...Mo.zusatz(mo, (mo.geber === 'ich') === weiss ? 'w' : 'b'), ...(d.get('tr') ? { trainer: true, hilfe: true } : {}) });
       location.hash = 'spiel-bot'; botDran();
     };
   },
@@ -219,19 +253,21 @@ const akt = {
   botteilen() {
     const g = bot, wie = { Sieg: 'gewonnen', Niederlage: 'verloren', Remis: 'remis gespielt' }[ausgang(g, ich)], zug = Math.ceil(g.n / 2);
     zeigeDlg(`<h2>Ergebnis teilen</h2><p>Du hast gegen den ${esc(name(gegner(g)))} in ${zug} Zügen ${wie}.</p><button type="button" class="b voll breit" id="inapp"${g.geteilt ? ' disabled' : ''}>${g.geteilt ? 'Ist in der App geteilt' : 'In der App bei „Partien“ zeigen'}</button><button type="button" class="b breit" id="extern">Als Nachricht senden</button><p class="klein" style="margin-top:12px">In der App können es alle sehen und die Partie nachspielen. Gewertet wird sie nicht.</p>`);
-    $('#inapp').onclick = async () => { const id = 'b' + neueId(), { w, b, moves, n, res, why, end } = g; dlg.close(); if (await tu({ [`players/${ich}/bot/${id}`]: { w, b, moves, n, res, why, end, ...(g.hilfe ? { hilfe: true } : {}) } }, 'Unter „Partien“ geteilt.')) botSetze({ ...g, geteilt: id }); };
+    $('#inapp').onclick = async () => { const id = 'b' + neueId(), { w, b, moves, n, res, why, end, modus, fen, trainer } = g; dlg.close(); if (await tu({ [`players/${ich}/bot/${id}`]: { w, b, moves, n, res, why, end, ...(g.hilfe ? { hilfe: true } : {}), ...(trainer ? { trainer } : {}), ...(modus ? { modus } : {}), ...(fen ? { fen } : {}) } }, 'Unter „Partien“ geteilt.')) botSetze({ ...g, geteilt: id }); };
     $('#extern').onclick = () => { dlg.close(); teile(`Ich habe im Dienstgruppenschach gegen den ${name(gegner(g))} in ${zug} Zügen ${wie}!`); };
   },
   async botweg(id) { if (await frage('Geteilte Botpartie wieder entfernen?', 'Entfernen', true) && await tu({ [`players/${ich}/bot/${id}`]: null }, 'Entfernt.')) { if (bot?.geteilt === id) botSetze({ ...bot, geteilt: null }); location.hash = 'partien'; } },
   design: d => stilSetze({ d, b: '', f: '', h: '' }),
   brett: b => stilSetze({ b }), satz: f => stilSetze({ f }), grund: h => stilSetze({ h }), modus: m => stilSetze({ m }),
-  fordern(p) {
-    zeigeDlg(`<form><h2>Herausfordern</h2>${gegnerWahl(p, true)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr bis zu 14 Tage pro Zug, gut zum Weiterspielen über mehrere Schichten.</p><button class="b voll breit">Herausforderung senden</button></form>`);
+  spass() { akt.fordern('', 'chaos'); },
+  fordern(p, modus) {
+    zeigeDlg(`<form><h2>${modus ? 'Spaßpartie' : 'Herausfordern'}</h2>${gegnerWahl(p, true)}${modusWahl(false, modus)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr bis zu 14 Tage pro Zug, gut zum Weiterspielen über mehrere Schichten.</p><button class="b voll breit">Herausforderung senden</button></form>`);
+    modusBinde('Gewinnst du gegen jemanden über dir, nimmst du dessen Platz ein.');
     dlg.querySelector('form').onsubmit = async e => {
-      e.preventDefault(); const d = new FormData(e.target), z = ZEITEN[d.get('t')], to = d.get('p'); merke.set('zeit', d.get('t')); dlg.close();
-      if (await tu({ ['offers/' + neueId()]: { from: ich, to, col: d.get('c'), tc: z[0] * 6e4, inc: z[1] * 1e3, ts: store.TS } }))
+      e.preventDefault(); const d = new FormData(e.target), mo = modusLies(d), z = ZEITEN[d.get('t')], to = d.get('p'); merke.set('zeit', d.get('t')); dlg.close();
+      if (await tu({ ['offers/' + neueId()]: { from: ich, to, col: d.get('c'), tc: z[0] * 6e4, inc: z[1] * 1e3, ts: store.TS, ...mo } }))
 {
-        sag(to === '*' ? aktive() : to, 'Herausforderung', `${name(ich)} fordert ${to === '*' ? 'alle' : 'dich'} zum Schach heraus.`, 'spielen', 'ruf');
+        sag(to === '*' ? aktive() : to, 'Herausforderung', `${name(ich)} fordert ${to === '*' ? 'alle' : 'dich'} heraus${mo.modus ? `: Spaßpartie ${modusName(mo)}` : ' zum Schach'}.`, 'spielen', 'ruf');
         toast(to === '*' ? 'Herausforderung an alle gesendet.' : `${name(to)} ist herausgefordert.`, 'Bescheid geben', () => teile(`${name(ich)} fordert ${to === '*' ? 'euch' : 'dich'} zum Schach heraus!`));
       }
     };
@@ -239,7 +275,7 @@ const akt = {
   annehmen(id) {
     const o = S.offers[id]; if (!o) return;
     const w = o.col === 'w' || (o.col === 'r' && Math.random() < .5) ? o.from : ich;
-    return tu({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS } })
+    return tu({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS, ...Mo.zusatz(o, (o.geber === 'ich') === (w === o.from) ? 'w' : 'b') } })
       .then(ok => { if (!ok) return; sag(o.from, 'Herausforderung angenommen', w === ich ? `${name(ich)} hat Weiß und beginnt.` : 'Du hast Weiß und beginnst.', 'spiel-' + id); location.hash = 'spiel-' + id; });
   },
   weg: id => tu({ ['offers/' + id]: null }, S.offers[id]?.from === ich ? 'Zurückgezogen.' : 'Abgelehnt.'),
@@ -259,6 +295,13 @@ const akt = {
     if (g.draw && g.draw !== ich) return tu({ ['games/' + offen]: { ...g, status: 'done', why: 'einigung', res: '1/2-1/2', end: store.TS } }).then(ok => ok && sag(gegner(g), 'Remis', `${name(ich)} hat dein Angebot angenommen.`, 'spiel-' + id));
     return tu({ ['games/' + offen]: { ...g, draw: ich } }, 'Remis angeboten.').then(ok => ok && sag(gegner(g), 'Remisangebot', `${name(ich)} bietet Remis an.`, 'spiel-' + id));
   },
+  async joker() {
+    const id = offen, g = S.games[id], f = farbe(g, ich); if (g.modus !== 'joker' || g.turn !== ich || g.joker?.[f]) return;
+    if (!await frage('Joker einsetzen? Du bekommst einen Tipp für diesen Zug, dein Gegner sieht das.', 'Einsetzen') || S.games[id]?.moves !== g.moves) return;
+    if (!await tu({ ['games/' + id]: { ...S.games[id], joker: { ...g.joker, [f]: true } } })) return;
+    toast('Der Bot überlegt …'); const { zug } = await frageEngine({ moves: zugListe(g), stufe: 4, fen: g.fen || undefined });
+    tipp = { id, n: g.n, zug }; if (offen === id) { spielBild(); toast(`Tipp vom Bot: ${sanVon(partie(g).c.fen(), zug)}`); }
+  },
   sieg: () => zeitEnde(offen, S.games[offen]),
   async erinnern() {
     const id = offen, p = gegner(S.games[id]), da = dienst() && geraeteVon(p).length;
@@ -267,12 +310,12 @@ const akt = {
   },
   revanche() {
     const g = S.games[offen], p = gegner(g);
-    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag(p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
+    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS, ...(g.modus ? { modus: g.modus } : {}), ...(g.modus === 'vorgabe' ? vorgabeAus(g) : {}) } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag(p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
   },
-  ply(n) { const p = partie(hole(offen).moves).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
+  ply(n) { const p = partie(hole(offen)).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
   drehen() { drehung = !drehung; spielBild(); },
   async pgn() {
-    const g = hole(offen), c = new Chess(); for (const z of partie(g.moves).zuege) c.move(z.san);
+    const g = hole(offen), c = new Chess(g.fen || undefined); for (const z of partie(g).zuege) c.move(z.san);
     c.setHeader('White', name(g.w)); c.setHeader('Black', name(g.b)); c.setHeader('Result', g.res || '*'); c.setHeader('Event', 'Dienstgruppenschach');
     try { await navigator.clipboard.writeText(c.pgn()); toast('PGN kopiert, z. B. zur Analyse bei Lichess.'); } catch { toast('Kopieren ist hier nicht möglich.'); }
   },
@@ -362,6 +405,8 @@ function stilSetze(x) {
   De.setze(x); merke.set('stil', De.alsText()); render();
   store.update({ [`players/${ich}/stil`]: De.alsText() }).catch(() => {});
 }
+// Bei der Revanche behält dieselbe Person die Vorgabe
+function vorgabeAus(g) { const [b, , , , , , , w] = g.fen.split(' ')[0].split('/'), voll = x => x.toLowerCase() === 'rnbqkbnr', r = (voll(w) ? b : w).toLowerCase(), geber = voll(w) ? g.b : g.w; return { fig: !/[a-z]*q/.test(r) ? 'q' : r[0] !== 'r' ? 'r' : 'n', geber: geber === ich ? 'ich' : 'er' }; }
 // ---------- Reaktionen ----------
 const REAKT = ['👏', '😱', '😂', '🤔', '🔥', '🤝'];
 let reaktZeit = 0, reaktDa = null;
@@ -423,7 +468,7 @@ const feiern = []; let feierUhr = 0;
 function feiere(zeig, warte = 0) { feiern.push(zeig); clearTimeout(feierUhr); feierUhr = setTimeout(feierWeiter, warte); }
 function feierWeiter() {
   clearTimeout(feierUhr); if (!ich) return void (feiern.length = 0); if (!feiern.length) return;
-  const g = S.games[offen]; if (dlg.open || (g?.status === 'live' && g.tc && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
+  const g = offen && hole(offen); if (dlg.open || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
   feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
 }
 const STUFE = { 1: 'Bronze', 2: 'Silber', 3: 'Gold' };
@@ -472,11 +517,11 @@ function thronMelde() {
 }
 
 // ---------- Analyse: rechnet auf dem eigenen Gerät ----------
-const analysen = new Map(); let denker, denkId = 0;
+const analysen = new Map(), aKey = g => (g.fen || '') + '|' + g.moves; let denker, denkId = 0;
 function analyseStart(id) {
-  const g = hole(id), P = partie(g.moves), zuege = g.moves.split(' '), n = zuege.length, a = { werte: [], beste: [], n, fertig: null };
+  const g = hole(id), P = partie(g), zuege = g.moves.split(' '), n = zuege.length, a = { werte: [], beste: [], n, fertig: null };
   for (const [k, x] of analysen) if (!x.fertig) analysen.delete(k);
-  analysen.set(g.moves, a); const auftrag = ++denkId;
+  analysen.set(aKey(g), a); const auftrag = ++denkId;
   const nimm = x => {
     if (auftrag !== denkId) return; a.werte[x.i] = x.wert; a.beste[x.i] = x.best;
     if (x.i === n) {
@@ -486,14 +531,14 @@ function analyseStart(id) {
     }
     if (offen === id) x.i === n ? spielBild() : analyseBild(g);
   };
-  const selbst = async () => { const { analysiere } = await import('./engine.js'); for (const x of analysiere(zuege, 120)) { if (auftrag !== denkId) return; nimm(x); await new Promise(r => setTimeout(r)); } };
+  const selbst = async () => { const { analysiere } = await import('./engine.js'); for (const x of analysiere(zuege, 120, g.fen || undefined)) { if (auftrag !== denkId) return; nimm(x); await new Promise(r => setTimeout(r)); } };
   denker?.terminate?.();
-  try { denker = new Worker(new URL('bot.js', import.meta.url), { type: 'module' }); denker.onmessage = e => nimm(e.data); denker.onerror = () => { denker = null; selbst(); }; denker.postMessage({ id: auftrag, moves: zuege, analyse: true }); } catch { selbst(); }
+  try { denker = new Worker(new URL('bot.js', import.meta.url), { type: 'module' }); denker.onmessage = e => nimm(e.data); denker.onerror = () => { denker = null; selbst(); }; denker.postMessage({ id: auftrag, moves: zuege, fen: g.fen || undefined, analyse: true }); } catch { selbst(); }
   spielBild();
 }
 const zugNr = i => `${(i >> 1) + 1}${i % 2 ? '…' : '.'}`;
 function analyseBild(g) {
-  const el = $('#analyse'), a = g.status === 'done' && analysen.get(g.moves); if (!el) return;
+  const el = $('#analyse'), a = g.status === 'done' && analysen.get(aKey(g)); if (!el) return;
   if (!a) return void (el.innerHTML = '');
   if (!a.fertig) return void (el.innerHTML = `<p>Der Bot prüft jeden Zug …</p><progress max="${a.n + 1}" value="${a.werte.length}"></progress>`);
   const { fehler, entscheidend: x, kurve: k } = a.fertig, i = ply ?? a.n, wer_ = f => nm(g[f]), zahl = (f, art) => fehler.filter(y => y.f === f && y.art === art).length;
@@ -528,7 +573,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (!offen || dlg.open || !hole(offen)?.moves) return;
-  const n = ply ?? partie(hole(offen).moves).zuege.length;
+  const n = ply ?? partie(hole(offen)).zuege.length;
   if (e.key === 'ArrowLeft') akt.ply(n - 1); if (e.key === 'ArrowRight') akt.ply(n + 1);
 });
 
@@ -557,19 +602,19 @@ function hinweise() {
 function vSpielen() {
   const m = meine(), an = anMich(), von = vonMir(), pe = pending();
   const zuTun = [
-    ...an.map(([id, o]) => `<li class="ruf"><div><b>${nm(o.from)}</b> <span class="z">${elo(o.from)}</span><p>fordert ${o.to === '*' ? 'alle' : 'dich'} heraus, ${zeitText(o.tc, o.inc)}${o.col === 'r' ? '' : `, du spielst ${o.col === 'w' ? 'Schwarz' : 'Weiß'}`}</p></div><div class="reihe">${o.to === '*' ? '' : `<button class="b" data-a="weg" data-v="${esc(id)}">Ablehnen</button>`}<button class="b voll" data-a="annehmen" data-v="${esc(id)}">Annehmen</button></div></li>`),
+    ...an.map(([id, o]) => `<li class="ruf"><div><b>${nm(o.from)}</b> <span class="z">${elo(o.from)}</span><p>fordert ${o.to === '*' ? 'alle' : 'dich'} heraus, ${zeitText(o.tc, o.inc)}${o.col === 'r' ? '' : `, du spielst ${o.col === 'w' ? 'Schwarz' : 'Weiß'}`}</p>${rufModus(o)}</div><div class="reihe">${o.to === '*' ? '' : `<button class="b" data-a="weg" data-v="${esc(id)}">Ablehnen</button>`}<button class="b voll" data-a="annehmen" data-v="${esc(id)}">Annehmen</button></div></li>`),
     ...pe.filter(([, g]) => g.by !== ich).map(([id, g]) => `<li class="ruf"><div><b>${nm(g.by)}</b><p>hat eingetragen: ${{ Sieg: 'Du hast gewonnen', Niederlage: 'Du hast verloren', Remis: 'Remis' }[ausgang(g, ich)]}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Stimmt nicht</button><button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`),
   ].join('');
-  const wart = [...von.map(([id, o]) => `<li><div><b>${o.to === '*' ? 'Alle' : nm(o.to)}</b><p>herausgefordert ${wann(o.ts)}, ${zeitText(o.tc, o.inc)}</p></div><button class="b" data-a="weg" data-v="${esc(id)}">Zurückziehen</button></li>`),
+  const wart = [...von.map(([id, o]) => `<li><div><b>${o.to === '*' ? 'Alle' : nm(o.to)}</b><p>herausgefordert ${wann(o.ts)}, ${zeitText(o.tc, o.inc)}${o.modus ? `, ${modusName(o)}` : ''}</p></div><button class="b" data-a="weg" data-v="${esc(id)}">Zurückziehen</button></li>`),
     ...pe.filter(([, g]) => g.by === ich).map(([id, g]) => `<li><div><b>${nm(gegner(g))}</b><p>muss bestätigen: ${ausgang(g, ich)} für dich</p></div><button class="b" data-a="verwerfen" data-v="${esc(id)}">Zurückziehen</button></li>`)].join('');
   const offene = S.admin === ich ? Object.entries(S.games).filter(([, g]) => g.status === 'pending' && !dabei(g)) : [];
   const andere = Object.entries(S.games).filter(([, g]) => g.status === 'live' && !dabei(g));
   const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
   return `<main class="zwei"><section>
-    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button><button class="b gross" data-a="bot">${bot?.status === 'live' ? 'Botpartie fortsetzen' : 'Gegen Bot üben'}</button></div>
+    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button><button class="b gross" data-a="bot">${bot?.status === 'live' ? 'Botpartie fortsetzen' : 'Gegen Bot üben'}</button><button class="b gross" data-a="spass">Spaßpartie</button></div>
     ${hinweise()}${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
     <h2>Deine Partien</h2>
-    ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(partie(g.moves).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>Zug ${Math.floor(g.n / 2) + 1}, ${wann(g.last)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
+    ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${wann(g.last)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
     ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur du als Verwalter siehst das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>Zug ${Math.floor(g.n / 2) + 1}</small></li>`).join('')}</ul>` : ''}
@@ -599,7 +644,7 @@ function vTurnier() {
   const admin = S.admin === ich, l = Object.entries(turniere()).sort(([, a], [, b]) => (a.status === 'ende') - (b.status === 'ende') || b.neu - a.neu);
   return `<main><h1>Turnier</h1>${reiter('turnier')}${l.map(([id, t]) => {
     if (t.status === 'offen') { const da = gemeldetFuer(id), mit = da.includes(ich); return `<section class="turnier"><h2>${esc(t.name)}</h2><p>Die Anmeldung läuft. Jeder spielt einmal gegen jeden.</p><p>${da.length ? `Dabei (${da.length}): ${da.map(nm).join(', ')}` : 'Noch niemand angemeldet.'}</p><div class="reihe links">${mit ? `<button class="b" data-a="absagen" data-v="${esc(id)}">Abmelden</button>` : `<button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button>`}${admin ? `<button class="b voll" data-a="turnierstart" data-v="${esc(id)}">Turnier starten</button><button class="b" data-a="turnierweg" data-v="${esc(id)}">Löschen</button>` : ''}</div></section>`; }
-    const s = Eh.turnierStand(t, W), mein = s.paare.filter(p => !p.g && (p.a === ich || p.b === ich)).map(p => p.a === ich ? p.b : p.a), offenP = s.paare.filter(p => !p.g && p.a !== ich && p.b !== ich), laeuft = p => Object.entries(S.games).find(([, g]) => g.status === 'live' && dabei(g) && gegner(g) === p && g.start >= t.start)?.[0];
+    const s = Eh.turnierStand(t, W), mein = s.paare.filter(p => !p.g && (p.a === ich || p.b === ich)).map(p => p.a === ich ? p.b : p.a), offenP = s.paare.filter(p => !p.g && p.a !== ich && p.b !== ich), laeuft = p => Object.entries(S.games).find(([, g]) => g.status === 'live' && !g.modus && dabei(g) && gegner(g) === p && g.start >= t.start)?.[0];
     return `<section class="turnier"><h2>${esc(t.name)}</h2>${s.sieger.length ? `<p class="sieger">${pokal('turnier')}<b>${s.sieger.map(nm).join(' und ')}</b> ${s.sieger.length > 1 ? 'gewinnen' : 'gewinnt'} das Turnier</p>` : s.fertig ? '<p>Beendet, ohne Sieger.</p>' : `<p>${s.paare.length - s.offen} von ${s.paare.length} Partien gespielt</p><progress max="${s.paare.length}" value="${s.paare.length - s.offen}"></progress>`}
       <ol class="rang">${s.tabelle.map(x => `<li${x.p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(x.p)}"><span class="pl">${x.platz}</span><span class="wer"><b>${nm(x.p)}</b><small>${suz(x)}</small></span><strong>${halb(x.pkt)}</strong></a></li>`).join('')}</ol>
       ${!s.fertig && mein.length ? `<h3>Deine offenen Partien</h3><ul class="liste">${mein.map(p => { const g = laeuft(p); return `<li><div><b>${nm(p)}</b></div>${g ? `<a class="b" href="#spiel-${esc(g)}">Läuft, zur Partie</a>` : `<button class="b" data-a="eintragen" data-v="${esc(p)}">Eintragen</button><button class="b voll" data-a="fordern" data-v="${esc(p)}">Fordern</button>`}</li>`; }).join('')}</ul>` : ''}
@@ -619,8 +664,8 @@ function vRang() {
     ${r.ohne.length ? `<h2>Noch ohne Partie</h2><p>${r.ohne.map(p => `<a href="#spieler-${esc(p)}">${nm(p)}</a>`).join(', ')}</p>` : ''}
     <p class="klein">Elo zeigt, wer auf Dauer am stärksten ist. Alle starten mit ${START} Punkten. In den ersten 10 Partien bewegt sich die Wertung doppelt so stark, damit sich jeder schnell einpendelt.</p></main>`;
 }
-const verlauf = p => [...W.liste, ...Object.entries(geteilt())].filter(([, g]) => !p || g.w === p || g.b === p).sort(([, a], [, b]) => b.end - a.end);
-const zeile = ([id, g]) => { const d = W.delta[id]; return `<li><a href="#spiel-${esc(id)}"><span class="paar"><b class="${g.res === '1-0' ? 'sieg' : ''}">${nm(g.w)}</b><small>${d ? vorz(d.w) : ''}</small></span><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><span class="paar re"><b class="${g.res === '0-1' ? 'sieg' : ''}">${nm(g.b)}</b><small>${d ? vorz(d.b) : ''}</small></span><small class="info">${g.kind === 'real' ? 'Am Brett' : g.kind === 'bot' ? 'Gegen Bot, ohne Wertung' : 'Online, ' + (WARUM[g.why] || '')} · ${wann(g.end)}</small></a></li>`; };
+const verlauf = p => [...W.liste, ...W.spass, ...Object.entries(geteilt())].filter(([, g]) => !p || g.w === p || g.b === p).sort(([, a], [, b]) => b.end - a.end);
+const zeile = ([id, g]) => { const d = W.delta[id]; return `<li><a href="#spiel-${esc(id)}"><span class="paar"><b class="${g.res === '1-0' ? 'sieg' : ''}">${nm(g.w)}</b><small>${d ? vorz(d.w) : ''}</small></span><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><span class="paar re"><b class="${g.res === '0-1' ? 'sieg' : ''}">${nm(g.b)}</b><small>${d ? vorz(d.b) : ''}</small></span><small class="info">${g.kind === 'real' ? 'Am Brett' : g.kind === 'bot' ? `Gegen Bot${g.modus ? `, ${modusName(g)}` : ''}, ohne Wertung` : (g.modus ? `Spaßpartie ${modusName(g)}, ` : 'Online, ') + grund(g)} · ${wann(g.end)}</small></a></li>`; };
 let mehr = 40; akt.mehr = () => { mehr += 40; render(); };
 const vPartien = () => { const l = verlauf(); return `<main><h1>Partien</h1>${l.length ? `<ul class="partien">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : '<p class="leer">Hier erscheinen alle beendeten Partien, online und am Brett.</p>'}</main>`; };
 
@@ -658,34 +703,41 @@ function vSpieler(p) {
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 function spielBild() {
   const id = offen, g = hole(id), el = $('#spiel'); if (!g || !el) return;
-  const P = partie(g.moves), n = P.zuege.length, i = ply ?? n, live = g.status === 'live', d = W.delta[id];
+  const P = partie(g), n = P.zuege.length, i = ply ?? n, live = g.status === 'live', d = W.delta[id];
   const unten = (g.b === ich) !== drehung ? 'b' : 'w', oben = unten === 'w' ? 'b' : 'w';
   const c = i === n ? P.c : new Chess(P.fens[i]);
-  let mat = 0; for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
-  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}${wer(p, `<b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
-  const a = !live && analysen.get(g.moves)?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
+  // Im Nebel sieht man während der Partie nur, was die eigenen Figuren erreichen
+  const meine_ = live && g.modus === 'nebel' && dabei(g) ? farbe(g, ich) : null, seh = meine_ && Mo.sicht(P.fens[i], meine_), zeigFen = seh ? Mo.nebelFen(P.fens[i], meine_, seh) : P.fens[i];
+  const lz = i ? P.zuege[i - 1] : null, letzter = lz && (!seh || lz.color === meine_) ? [lz.from, lz.to] : null, dr = f => g.modus === 'drei' ? `<small class="dr">${Mo.schachs(P.zuege.slice(0, i), f)} von 3 Schachs</small>` : '';
+  let mat = 0; if (!seh) for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
+  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}${wer(p, `<b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${dr(f)}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
+  const a = !live && analysen.get(aKey(g))?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
-  setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null, ende: !live && g.why === 'matt', pfeile: hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
-    schach: c.isCheck() ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
+  const rat = live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
+  setBrett({ fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
+    schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
-  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${WARUM[g.why] || ''}${g.kind === 'bot' ? ', ohne Wertung' : ''}${g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}`;
+  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}`;
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
   else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : ''}`;
   else if (istBot(g.turn)) status = `<b>${nm(g.turn)} überlegt</b>`;
   else status = `<b>${nm(g.turn)} ist am Zug</b> ${g.draw === ich ? 'Remis ist angeboten.' : g.tc ? '' : 'seit ' + wann(g.last).replace('vor ', '').replace('gerade eben', 'eben')}`;
-  $('#status').innerHTML = status; $('#status').className = live ? g.turn === ich ? 'dran' : '' : 'ende';
+  if (!prueft || id !== 'bot') $('#status').innerHTML = status; $('#status').className = live ? g.turn === ich ? 'dran' : '' : 'ende';
+  const jk = ['w', 'b'].filter(f => g.joker?.[f]).map(f => g[f] === ich ? 'Du hast deinen Joker eingesetzt.' : `${nm(g[f])} hat den Joker eingesetzt.`).join(' ');
+  $('#modus').innerHTML = g.modus && Mo.MODI[g.modus] ? `<span class="mchip">${modusName(g)}</span> ${Mo.MODI[g.modus][1]}${jk ? `<br><b>${jk}</b>` : ''}` : '';
   const wahlB = (a, t, k = '', v = '') => `<button class="b ${k}" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
   $('#knoepfe').innerHTML = g.kind === 'bot' ? (id !== 'bot' ? wahlB('pgn', 'PGN kopieren') + (g.von === ich ? wahlB('botweg', 'Nicht mehr teilen', '', id) : '')
     : live ? wahlB('aufgeben', 'Aufgeben') + (g.n > (g.w === ich ? 0 : 1) ? wahlB('zurueck', 'Zug zurücknehmen') : '') : wahlB('botteilen', 'Ergebnis teilen', 'voll') + wahlB('botneu', 'Neue Partie') + wahlB('pgn', 'PGN kopieren')) : live && dabei(g) ? [
     abgelaufen(g) && g.turn !== ich ? wahlB('sieg', 'Sieg wegen Zeit beanspruchen', 'voll') : '',
+    g.modus === 'joker' && g.turn === ich && !g.joker?.[farbe(g, ich)] ? wahlB('joker', 'Joker: Bot fragen', 'voll') : '',
     g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
     g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (S.admin === ich ? wahlB('loeschen', 'Löschen', '', id) : '');
-  if (!live && n > 3 && P.ok && !analysen.has(g.moves)) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
+  if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
   $('#reakt').innerHTML = darfReagieren(g) ? REAKT.map((e, k) => `<button data-a="reakt" data-v="${k}" aria-label="Reaktion ${e} senden">${e}</button>`).join('') : '';
   analyseBild(g);
-  const zl = $('#zuege'); zl.innerHTML = P.zuege.map((z, k) => `${k % 2 ? '' : `<i>${k / 2 + 1}.</i>`}<button data-a="ply" data-v="${k + 1}"${k + 1 === i ? ' aria-current="true"' : ''}>${esc(deutsch(z.san)) + (fehlerBei[k] ? `<sup>${fehlerBei[k]}</sup>` : '')}</button>`).join('') || '<small>Noch kein Zug</small>';
+  const zl = $('#zuege'); zl.innerHTML = P.zuege.map((z, k) => `${k % 2 ? '' : `<i>${k / 2 + 1}.</i>`}<button data-a="ply" data-v="${k + 1}"${k + 1 === i ? ' aria-current="true"' : ''}>${esc(seh && z.color !== meine_ ? '???' : seh ? deutsch(z.san).replace(/[+#]/, '') : deutsch(z.san)) + (fehlerBei[k] ? `<sup>${fehlerBei[k]}</sup>` : '')}</button>`).join('') || '<small>Noch kein Zug</small>';
   const cur = zl.querySelector('[aria-current]'); if (cur) { zl.scrollLeft = cur.offsetLeft - zl.clientWidth / 2; zl.scrollTop = cur.offsetTop - zl.clientHeight / 2; }
   for (const [q, v, aus] of [['#anf', 0, !i], ['#zur', i - 1, !i], ['#vor', i + 1, i === n], ['#endl', n, i === n]]) { $(q).dataset.v = v; $(q).disabled = aus; }
 }
@@ -693,7 +745,7 @@ function vSpiel(id) {
   const g = hole(id);
   if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
   if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${aufstieg(id) ? `<p><b>${aufstieg(id)}</b></p>` : ''}${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
-  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
+  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
 }
 
 function vDesign() {
