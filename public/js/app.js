@@ -84,6 +84,7 @@ async function teile(text, hash = '') {
 }
 
 // ---------- Benachrichtigungen ----------
+const PUSH_EINRICHTEN = false; // vorerst ausgeblendet; true zeigt dem Verwalter den Knopf zum Einrichten
 // Zugangsdaten zum Weiterleiter liegen beim Verwalter, jedes Gerät meldet sich beim eigenen Spieler an
 const dienst = () => S.players[S.admin]?.push;
 const geraetId = () => { let g = merke.get('geraet'); if (!g) merke.set('geraet', g = neueId()); return g; };
@@ -525,7 +526,7 @@ function vSpieler(p) {
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     <h2>Erfolge <small>${hat.length} von ${alle.length}</small></h2><ul class="erfolge">${alle.filter(([k]) => p === ich || hat.includes(k)).sort(([a], [b]) => hat.includes(b) - hat.includes(a)).map(([k, [n, wie]]) => `<li class="${hat.includes(k) ? 'hat' : ''}"><b>${n}</b><small>${wie}</small></li>`).join('') || '<li><small>Noch keine.</small></li>'}</ul>
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="pushsetup">${dienst() ? 'Benachrichtigungen verwalten' : 'Benachrichtigungen einrichten'}</button>` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };

@@ -30,7 +30,7 @@ Firebase-Konsole: die Abschnitte `players` und `games` der Datei jeweils beim gl
 
 Browser dürfen die Push-Server nicht direkt ansprechen. Deshalb reicht ein kleiner Cloudflare Worker (`push-dienst/`) die Nachrichten
 durch. Verschlüsselt und signiert wird in der App (`public/js/push.js`), der Worker kann nichts mitlesen. Eingerichtet wird er auf dem
-Profil des Verwalters. Die Schlüssel entstehen dabei in der App und liegen unter `players/<Verwalter>/push`, lesbar nur für
+Profil des Verwalters. Der Knopf dafür ist zurzeit ausgeblendet (`PUSH_EINRICHTEN` in `public/js/app.js`). Die Schlüssel entstehen dabei in der App und liegen unter `players/<Verwalter>/push`, lesbar nur für
 Mitglieder der Gruppe. Geräte liegen unter `players/<name>/geraete`. Wer das Repo kopiert, passt `APP` in `push-dienst/wrangler.jsonc` an.
 
 ## Aufbau
