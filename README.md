@@ -19,7 +19,7 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Trainer** gegen den Bot: warnt vor groben Fehlern
 - **Partie-Analyse:** Der Bot zeigt den entscheidenden Fehler und den besseren Zug, gerechnet auf dem eigenen Gerät
 - **Chat** für die ganze Gruppe und in jeder Partie, auch für Zuschauer (`public/js/chat.js`); der Verwalter kann Nachrichten löschen
-- **Reaktionen** während der Partie, dazu Emojis mit Auftritt aus dem Laden (`public/js/emoji.js`)
+- **Reaktionen** während der Partie, dazu Emojis mit Auftritt aus dem Laden (`public/js/emoji.js`, gezeichnet in `public/js/szenen.js`)
 - **Benachrichtigungen** bei geschlossener App, sobald der Verwalter den Weiterleiter eingerichtet hat
 
 ## Elo
