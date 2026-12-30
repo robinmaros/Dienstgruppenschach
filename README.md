@@ -11,7 +11,7 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Designs pro Person:** 8 Farben, 4 Materialien, 7 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
 - **Thron:** Wer jemanden schlägt, der weiter oben steht, nimmt dessen Platz ein. Monatspokal für die längste Zeit auf dem Thron
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
-- **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 55 Erfolge in Bronze, Silber und Gold (`public/js/ehren.js`)
+- **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 56 Erfolge in Bronze, Silber und Gold (`public/js/ehren.js`)
 - **Spaßpartien** ohne Wertung: Chaos, Bauernschlacht, Vorgabe, Nebel, König des Hügels, Drei Schachs, Joker (`public/js/modi.js`)
 - **Taler** (Spielgeld): Laden mit Profilbildern, Rahmen, goldenen Figuren und Titeln, dazu Kopfgelder, Wetten und Geschenke untereinander oder vom Verwalter und Orden, die man nur anderen verleihen kann, und Trostpreise nach Niederlagen (`public/js/taler.js`)
 - **Zuschauen** bei laufenden Partien: alle sehen, wer zuschaut; Zuschauer dürfen reagieren, abschaltbar

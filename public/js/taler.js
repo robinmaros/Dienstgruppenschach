@@ -22,23 +22,53 @@ export const BILDER = {
 };
 // Rahmen: [Name, Preis], Aussehen in style.css (.ra-…)
 export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['Eis', 140], gold: ['Gold', 180], blaulicht: ['Blaulicht', 220], feuer: ['Feuer', 220], regenbogen: ['Regenbogen', 260], herz: ['Herz', 150], pflaster: ['Pflaster', 0] };
-export const GOLD = { p: ['Goldene Bauern', 250], n: ['Goldene Springer', 150], b: ['Goldene Läufer', 150], r: ['Goldene Türme', 180], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
+// Goldene Figuren gibt es einzeln, Kürzel: Figur und Startlinie. SATZ sind die früheren ganzen Sätze, die behält, wer sie hat.
+const REIHE = 'rnbqkbnr', WIE = { p: ['Goldener Bauer', 35], n: ['Goldener Springer', 80], b: ['Goldener Läufer', 80], r: ['Goldener Turm', 95], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
+export const GOLD = Object.fromEntries([...'abcdefgh'].flatMap((l, i) => [['p' + l, 'p', l + 2], [REIHE[i] + l, REIHE[i], l + 1]]).map(([k, f, feld]) => [k, [`${WIE[f][0]} ${feld}`, WIE[f][1]]]));
+export const SATZ = { p: ['Goldene Bauern', 250], n: ['Goldene Springer', 150], b: ['Goldene Läufer', 150], r: ['Goldene Türme', 180], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
 export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150], steh: ['Stehaufmännchen', 0] };
 // Trostpreise: gibt es ab so vielen Niederlagen, nicht zu kaufen und nicht zu verschenken
 export const TROST = { 'bild-tropf': 3, 'titel-steh': 10, 'rahmen-pflaster': 20 };
 // Orden: [Name, Preis, Zeichen, wofür]. Man bekommt sie nur von anderen, auch mehrmals.
 export const ORDEN = { kaffee: ['Kaffeeheld', 30, '☕', 'Hält alle wach'], kuchen: ['Kuchenspende', 30, '🍰', 'Denkt an die anderen'], retter: ['Retter in der Not', 50, '🛟', 'Ist eingesprungen'], fair: ['Fairer Gegner', 30, '🤝', 'Gewinnt und verliert mit Anstand'], lehrer: ['Guter Lehrer', 40, '🎓', 'Hat jemandem etwas beigebracht'], stimmung: ['Stimmungskanone', 40, '😂', 'Bringt alle zum Lachen'], nerven: ['Nerven aus Stahl', 50, '💪', 'Bleibt immer ruhig'], hirn: ['Geniestreich', 50, '🧠', 'Für einen richtig starken Zug'], schnecke: ['Schneckenorden', 20, '🐌', 'Braucht für jeden Zug eine Ewigkeit'], loeffel: ['Holzlöffel', 20, '🥄', 'Hat tapfer verloren'] };
 export const NUR_GABE = new Set(['bild-sonne', 'bild-blume', 'bild-zicke', 'rahmen-herz', 'titel-liebling', 'titel-held', 'titel-ehre', ...Object.keys(ORDEN).map(k => `orden-${k}`)]);
-export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', GOLD], titel: ['Titel', TITEL], orden: ['Nur als Geschenk', ORDEN] };
+export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], orden: ['Nur als Geschenk', ORDEN] };
 
 export const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1][x]?.[1] ?? 0; };
 // bekommen: Menge der geschenkten Waren, siehe gaben()
-export const besitzt = (t, regal, k, bekommen) => ((!!t?.kauf?.[`${regal}-${k}`] && !NUR_GABE.has(`${regal}-${k}`) && !(`${regal}-${k}` in TROST)) || !!bekommen?.has(`${regal}-${k}`)) && !!REGALE[regal][1][k];
-// Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht
+export function besitzt(t, regal, k, bekommen) {
+  const w = `${regal}-${k}`; if (!REGALE[regal][1][k]) return false;
+  if (GOLD[k] && regal === 'gold' && besitzt(t, 'gold', k[0], bekommen)) return true; // steckt im Satz
+  return (!!t?.kauf?.[w] && !NUR_GABE.has(w) && !(w in TROST)) || !!bekommen?.has(w);
+}
+// Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht. gold: Kürzel der einzelnen Figuren
 export function traegt(t, bekommen) {
   const an = t?.an || {}, ok = r => besitzt(t, r, an[r], bekommen) ? an[r] : null;
-  return { bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), gold: Object.keys(an.gold || {}).filter(k => an.gold[k] && besitzt(t, 'gold', k, bekommen)) };
+  return { bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), gold: Object.keys(GOLD).filter(k => (an.gold?.[k] ?? an.gold?.[k[0]]) && besitzt(t, 'gold', k, bekommen)) };
 }
+export const goldZahl = (t, bekommen) => Object.keys(GOLD).filter(k => besitzt(t, 'gold', k, bekommen)).length;
+// Felder, auf denen nach diesen Zügen goldene Figuren stehen. gold: { w: Kürzel, b: Kürzel }
+export function goldFelder(fen, zuege, gold) {
+  const da = new Map(), reihen = fen.split(' ')[0].split('/');
+  if (!gold.w?.length && !gold.b?.length) return new Set();
+  for (const f of 'wb') for (const [z, y] of f === 'w' ? [[reihen[7], 1], [reihen[6], 2]] : [[reihen[0], 8], [reihen[1], 7]]) {
+    const st = []; let x = 0; for (const c of z) if (c > '0' && c < '9') x += +c; else st.push([c.toLowerCase(), 'abcdefgh'[x++]]);
+    // Erst was auf seinem gewohnten Feld steht, dann der Reihe nach (andere Grundstellungen)
+    const frei = new Set(Object.keys(GOLD)), rest = st.filter(([c, l]) => { if (!frei.delete(c + l)) return true; da.set(l + y, f + c + l); return false; });
+    for (const [c, l] of rest) { const k = [...frei].find(q => q[0] === c); if (k) { frei.delete(k); da.set(l + y, f + k); } }
+  }
+  for (const m of zuege) {
+    const k = da.get(m.from); da.delete(m.from); if (m.flags.includes('e')) da.delete(m.to[0] + m.from[1]);
+    if (k) da.set(m.to, k); else da.delete(m.to);
+    const t = m.flags.includes('k') ? 'hf' : m.flags.includes('q') ? 'ad' : null, y = m.from[1];
+    if (t && da.has(t[0] + y)) { da.set(t[1] + y, da.get(t[0] + y)); da.delete(t[0] + y); }
+  }
+  const g = new Set([...(gold.w || []).map(k => 'w' + k), ...(gold.b || []).map(k => 'b' + k)]);
+  return new Set([...da].filter(([, k]) => g.has(k)).map(([feld]) => feld));
+}
+// Rückgabe: nur selbst gekauftes Gold, zur Hälfte. Unter zurueck steht { w: Ware, von: Kaufzeit, ts }
+export const zurueckWert = w => Math.floor(preisVon(w) / 2);
+export const rueckgabe = (t, k) => t?.kauf?.[`gold-${k}`] ? `gold-${k}` : t?.kauf?.[`gold-${k[0]}`] ? `gold-${k[0]}` : null;
 
 // ---------- Kopfgeld ----------
 // Es kassiert, wer die Person als Erstes in einer gewerteten Partie schlägt, nur nicht wer es ausgesetzt hat. Nach 30 Tagen geht es zurück.
@@ -78,11 +108,12 @@ export const geschenke = (players, admin) => Object.entries(players?.[admin]?.ta
 // Untereinander: Taler aus eigener Tasche (höchstens GABE_AM_TAG pro Tag) oder eine Ware aus dem Laden.
 // Was nicht zählt (über der Grenze, Ware schon vorhanden), wird auch nicht abgezogen.
 export const GABE_AM_TAG = 100;
+const hatteGekauft = (t, w, ts) => t?.kauf?.[w] <= ts || Object.values(t?.zurueck || {}).some(z => z?.w === w && z.von <= ts && ts < z.ts);
 export function gaben(players) {
   const r = [], tag = {}, da = new Set();
   for (const [von, s] of Object.entries(players || {})) for (const [id, x] of Object.entries(s.taler?.gabe || {})) if (x && players[x.an] && x.an !== von) r.push({ id, von, an: x.an, n: Math.floor(x.n) || 0, ware: x.ware || null, grund: String(x.grund || '').slice(0, 60), ts: x.ts || 0 });
   return r.sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1)).filter(x => {
-    if (x.ware) { const k = x.an + ' ' + x.ware; x.n = preisVon(x.ware); if (x.n && x.ware.startsWith('orden-')) return true; if (!x.n || da.has(k) || (!NUR_GABE.has(x.ware) && players[x.an].taler?.kauf?.[x.ware] <= x.ts)) return false; da.add(k); return true; }
+    if (x.ware) { const k = x.an + ' ' + x.ware; x.n = preisVon(x.ware); if (x.n && x.ware.startsWith('orden-')) return true; if (!x.n || da.has(k) || (!NUR_GABE.has(x.ware) && hatteGekauft(players[x.an].taler, x.ware, x.ts))) return false; da.add(k); return true; }
     const k = x.von + TAG.format(x.ts); if (!(x.n > 0) || (tag[k] || 0) + x.n > GABE_AM_TAG) return false; tag[k] = (tag[k] || 0) + x.n; return true;
   }).reverse();
 }
@@ -122,6 +153,7 @@ export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin }) {
   let aus = 0; const t = players[p]?.taler;
   for (const x of gaben(players)) { if (x.von === p) aus += x.n; if (x.an === p && !x.ware) ein.geschenke += x.n; }
   for (const k of Object.keys(t?.kauf || {})) aus += preisVon(k);
+  for (const z of Object.values(t?.zurueck || {})) if (z?.w?.startsWith('gold-')) aus += preisVon(z.w) - zurueckWert(z.w);
   for (const k of kopfgelder(players, W, jetzt)) { if (k.von === p && k.stand !== 'verfallen') aus += k.n; if (k.wer === p) { ein.kopf += k.n; partie[k.partie] = (partie[k.partie] || 0) + k.n; } }
   for (const x of wetten(players, games)) if (x.von === p) { const d = x.aus - x.n; if (d > 0) ein.wetten += d; else aus -= d; }
   const summe = Object.values(ein).reduce((a, b) => a + b, 0);

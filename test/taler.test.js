@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Chess } from '../public/vendor/chess.js';
 import { berechne } from '../public/js/elo.js';
 import { leiter } from '../public/js/ehren.js';
 import { SAETZE } from '../public/js/figuren.js';
-import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, BILDER, KOPF_FRIST } from '../public/js/taler.js';
+import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, GOLD, goldFelder, goldZahl, rueckgabe, BILDER, KOPF_FRIST } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
 const rechne = (p, players, games, jetzt = T + 2 * H, hat = [], pokale = 0) => { const W = berechne(games); return konto(p, { players, games, W, L: leiter(W, jetzt), hat, pokale, jetzt }); };
@@ -39,7 +40,7 @@ test('Wetten: Gewinn, Verlust, Remis, offen und ungültig', () => {
 });
 test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gibt es', () => {
   const t = { kauf: { 'bild-hund': 1, 'gold-k': 1 }, an: { bild: 'hund', rahmen: 'gold', gold: { k: true, q: true } } };
-  assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, gold: ['k'] }); assert.deepEqual(traegt(undefined).gold, []);
+  assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, gold: ['ke'] }); assert.deepEqual(traegt(undefined).gold, []);
   assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
   for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && (preis > 0 || `bild-${k}` in TROST) && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
 });
@@ -68,4 +69,25 @@ test('Trostpäckchen: feste Menge, Tagesgrenze, doppelt bei Pechsträhne, nicht 
   assert.equal(trost('a', berechne({ x: g('a', 'b', '0-1', T, { n: 4, why: 'aufgabe' }) })).length, 0); assert.equal(trost('a', berechne({ x: g('a', 'b', '0-1', T, { n: 4, why: 'matt' }) })).length, 1);
   const n = Array.from({ length: 2000 }, (_, i) => trost('a', berechne({ ['id' + i]: g('a', 'b', '0-1', T) }))[0].n), schnitt = n.reduce((a, b) => a + b) / 2000; assert.ok(schnitt > 9 && schnitt < 14, String(schnitt)); assert.equal(Math.min(...n), 5); assert.equal(Math.max(...n), 25);
   for (const w of Object.keys(TROST)) { const [r, k] = w.split('-'); assert.ok(REGALE[r][1][k]); assert.equal(besitzt({ kauf: { [w]: 1 } }, r, k), false); assert.equal(gaben({ a: { taler: { gabe: { x: { an: 'b', ware: w, ts: 1 } } } }, b: {} }).length, 0); }
+});
+test('Goldene Figuren einzeln: Besitz, alter Satz, Rückgabe zur Hälfte', () => {
+  assert.equal(Object.keys(GOLD).length, 16); assert.equal(Object.values(GOLD).reduce((a, x) => a + x[1], 0), 1310); assert.equal(GOLD.pe[0], 'Goldener Bauer e2');
+  const alt = { kauf: { 'gold-p': 1, 'gold-ng': 1 }, an: { gold: { p: true, pe: false, ng: true, nb: true } } };
+  assert.equal(goldZahl(alt), 9); assert.deepEqual(traegt(alt).gold.sort(), ['ng', 'pa', 'pb', 'pc', 'pd', 'pf', 'pg', 'ph']);
+  assert.deepEqual([rueckgabe(alt, 'pe'), rueckgabe(alt, 'ng'), rueckgabe(alt, 'nb')], ['gold-p', 'gold-ng', null]);
+  const k = (t, mehr = {}) => rechne('a', { a: { name: 'A', taler: t }, b: { name: 'B', ...mehr } }, {}).aus;
+  assert.equal(k({ kauf: { 'gold-pe': 1 } }), 35); assert.equal(k({ zurueck: { x: { w: 'gold-pe', von: 1, ts: 2 } } }), 18); assert.equal(k({ zurueck: { x: { w: 'gold-p', von: 1, ts: 2 } } }), 125); assert.equal(k({ zurueck: { x: { w: 'bild-hund', von: 1, ts: 2 } } }), 0);
+  // Ein damals ungültiges Geschenk wird durch die Rückgabe nicht nachträglich gültig
+  const pl = { a: { taler: { gabe: { x: { an: 'b', ware: 'gold-pe', ts: 5 } } } }, b: { taler: { zurueck: { z: { w: 'gold-pe', von: 1, ts: 9 } } } } }; assert.equal(gaben(pl).length, 0); pl.a.taler.gabe.x.ts = 10; assert.equal(gaben(pl).length, 1);
+});
+test('Gold folgt der Figur: Schlagen, Rochade, en passant, Umwandlung, andere Aufstellungen', () => {
+  const lauf = (zuege, gold, fen) => { const c = new Chess(fen), f = c.fen(), z = zuege.split(' ').filter(Boolean).map(m => c.move(m)); return [...goldFelder(f, z, gold)].sort(); };
+  assert.deepEqual(lauf('', { w: ['pe', 'ke'], b: ['qd'] }), ['d8', 'e1', 'e2']);
+  assert.deepEqual(lauf('e4 d5 exd5 Qxd5', { w: ['pe'], b: ['qd', 'pd'] }), ['d5']);
+  assert.deepEqual(lauf('e4 e5 Nf3 Nc6 Bc4 Bc5 O-O', { w: ['ke', 'rh', 'ra', 'ng'] }), ['a1', 'f1', 'f3', 'g1']);
+  assert.deepEqual(lauf('d4 d5 Nc3 Nc6 Bf4 Bf5 Qd2 Qd7 O-O-O O-O-O', { w: ['ra'], b: ['ra', 'ke'] }), ['c8', 'd1', 'd8']);
+  assert.deepEqual(lauf('e4 a6 e5 d5 exd6', { w: ['pe'], b: ['pd'] }), ['d6']);
+  assert.deepEqual(lauf('a4 b5 axb5 a6 bxa6 Bb7 axb7 Nc6 bxa8=Q', { w: ['pa'], b: ['ra', 'bc'] }), ['a8']);
+  assert.deepEqual(lauf('', { w: ['ke', 'nb', 'ng'] }, 'nrbkqbrn/pppppppp/8/8/8/8/PPPPPPPP/NRBKQBRN w - - 0 1'), ['a1', 'd1', 'h1']);
+  assert.deepEqual(lauf('', { w: ['ra', 'rh'] }, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1'), ['h1']);
 });

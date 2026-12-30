@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [18, '2026-12-30T16:22Z', 'Goldene Figuren einzeln', ['Du kaufst goldene Figuren jetzt Stück für Stück, ein Bauer kostet nur 35 Taler. Die goldene Figur bleibt die ganze Partie golden, egal wohin sie zieht.', 'Selbst Gekauftes kannst du für die Hälfte zurückgeben. Wer schon einen ganzen Satz hat, behält ihn.', 'Alle 16 gesammelt? Dafür gibt es den Erfolg „Goldene Armee“.', 'Installierte App auf Android: Die Leiste ganz unten ist nicht mehr grün, sondern dunkel. Das kann ein paar Tage dauern.']],
   [17, '2026-12-30T16:05Z', 'Trostpreise und Neuigkeiten', ['Verloren? Danach gibt es ein Trostpäckchen mit Talern zum Auspacken, ab der dritten Niederlage in Folge doppelt.', 'Drei Trostpreise, die niemand kaufen kann, und 5 neue Erfolge für Leute, die dranbleiben.', 'Dieses Fenster zeigt dir ab jetzt alles, was seit deinem letzten Besuch dazugekommen ist.']],
   [16, '2026-12-30T15:58Z', 'Geschenke und Orden', ['Verschenke Taler auf jedem Profil oder kaufe im Laden etwas für jemand anderen.', '10 Orden, die man nur von anderen verliehen bekommt. Sie hängen sichtbar am Profil.']],
   [15, '2026-12-30T15:42Z', 'Geschenke vom Verwalter', ['Der Verwalter kann Taler verschenken. Alle sehen das im Laden, mit Grund.', '!Den Knopf dafür findest du auf jedem Profil unter „Verwaltung“.']],
