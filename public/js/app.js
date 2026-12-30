@@ -14,6 +14,7 @@ import { saisonBild } from './saisonbilder.js';
 import { pidZu, sauber, namenFehler, naechsterPreis, hiess, ersterName, vomVerwalter } from './namen.js';
 import * as Ne from './neues.js';
 import * as Fr from './frist.js';
+import { schnitt } from './start.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
 
@@ -166,6 +167,7 @@ function zeitEnde(id, g) {
 const laufend = new Set();
 setInterval(() => {
   if (!ich) return;
+  startSchnitt();
   if (Fr.abgelaufene(roh, store.now()) !== rohAus) { spieleNeu(); melde(); render(); }
   for (const el of document.querySelectorAll('[data-uhr]')) {
     const g = S.games[offen]; if (!g) break;
@@ -208,7 +210,7 @@ async function ziehe(z, sicher) {
   if (hole(id)?.moves !== g.moves || hole(id).status !== 'live') return render();
   if (!sicher && id !== 'bot' && fragt(g)) { vorschlag = { id, n: g.n, z, verdacht }; ply = null; return spielBild(); }
   vorschlag = null;
-  const neu = nachZug(g, z.from + z.to + (z.promotion || ''));
+  startEnde?.(); const neu = nachZug(g, z.from + z.to + (z.promotion || ''));
   ply = null; ton(330);
   if (id === 'bot') { botSetze(neu); return botDran(); }
   if (g.tc && g.n >= 2) { const f = farbe(g, ich), t = rest(g, f); if (t <= 0) return; neu[f + 't'] = Math.round(t) + g.inc; }
@@ -973,6 +975,14 @@ function vSpieler(p) {
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+// Beim ersten Öffnen einer frischen Partie: Schnitt durchs Brett mit dem Design des Gegners, einmal je Partie
+let startEnde = null;
+function startSchnitt() {
+  const id = offen, g = S.games[id], el = $('#spiel #brett'), k = 'start-' + ich;
+  if (!g || !el || g.kind !== 'online' || g.status !== 'live' || g.n > 1 || !dabei(g) || dlg.open || document.hidden || Fx.stufe() === 'aus') return;
+  const war = (merke.get(k) || '').split(',').filter(Boolean); if (war.includes(id)) return;
+  merke.set(k, [...war, id].slice(-40).join()); startEnde?.(); startEnde = schnitt(el, S.players[gegner(g)]?.stil);
+}
 function spielBild() {
   const id = offen, g = hole(id), el = $('#spiel'); if (!g || !el) return;
   const P = partie(g), n = P.zuege.length, i = ply ?? n, live = g.status === 'live', d = W.delta[id];
@@ -1153,7 +1163,7 @@ function vDesign() {
     return `<button type="button" class="dk" data-a="design" data-v="${id}" aria-pressed="${s.d === id && !eig}" style='background:${De.grundCss(d.grund, f.bg) === 'none' ? f.gr : De.grundCss(d.grund, f.bg)};background-size:cover;background-position:center'><svg viewBox="0 0 4 2" aria-hidden="true">${bild}</svg><span style="background:${f.gr}${d.schrift ? `;font-family:'${d.schrift}'` : ''}">${d.name}</span></button>`;
   };
   const chips = (a, l, akt_) => `<div class="chips">${Object.entries(l).map(([id, x]) => `<button type="button" data-a="${a}" data-v="${id}" aria-pressed="${akt_ === id}">${a === 'brett' ? `<svg viewBox="0 0 2 2" aria-hidden="true"><path fill="${x.mh}" d="M0 0h2v2H0z"/><path fill="${x.md}" d="M1 0h1v1H1zM0 1h1v1H0z"/></svg>` : a === 'satz' ? `<svg viewBox="0 0 2 1" class="zwei2" aria-hidden="true"><use href="#v-${id}-wn" width="1" height="1"/><use href="#v-${id}-bk" x="1" width="1" height="1"/></svg>` : ''}${x.name}</button>`).join('')}</div>`;
-  return `<main><svg width="0" height="0" style="position:absolute" aria-hidden="true">${De.vorrat()}</svg><h1>Design</h1><p>Nur du siehst dein Design. Es gilt auf allen Geräten, auf denen du angemeldet bist.</p>
+  return `<main><svg width="0" height="0" style="position:absolute" aria-hidden="true">${De.vorrat()}</svg><h1>Design</h1><p>Nur du siehst dein Design, dein Gegner bekommt es kurz beim Start der Partie zu sehen. Es gilt auf allen Geräten, auf denen du angemeldet bist.</p>
     ${De.ARTEN.map(([art, titel]) => `<h2>${titel}</h2><div class="dks">${Object.entries(De.DESIGNS).filter(([, d]) => d.art === art).map(([id, d]) => karte(id, d)).join('')}</div>`).join('')}
     <h2>Animationen</h2>${chips('leben', Fx.STUFEN, Fx.stufe())}<p class="klein">Spart Akku, wenn du sie ausschaltest. Gilt nur für dieses Gerät.</p>
     <h2>Selbst mischen</h2><div class="mix"><div>

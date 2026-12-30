@@ -68,6 +68,17 @@ export function anwenden() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', f.gr);
 }
 nacht.addEventListener('change', anwenden);
+const lies = s => (([d, b, f, h, m]) => ({ d: DESIGNS[d] ? d : STANDARD.d, b: BRETTER[b] ? b : '', f: SAETZE[f] ? f : '', h, m }))(String(s || '').split('|'));
+// Kopie eines Bretts im Design eines anderen Spielers, für den Partiestart
+export function gegnerBrett(el, text) {
+  const t = teile(lies(text)), b = BRETTER[t.brett], k = el.cloneNode(true), set = (n, v) => k.style.setProperty('--' + n, v);
+  k.removeAttribute('id'); k.querySelectorAll('.schein,.pfeile').forEach(x => x.remove()); k.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  set('hell', b.h); set('dunkel', b.d); set('mh', b.mh); set('md', b.md); set('btex', b.t ? url(b.t + '.jpg') : 'none');
+  k.style.borderColor = b.rand || b.md; k.style.boxShadow = 'none';
+  k.querySelectorAll('use').forEach(u => u.setAttribute('href', '#geg-' + u.getAttribute('href').slice(1)));
+  k.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute">${symbole(t.satz, 'geg-')}</svg>`);
+  return k;
+}
 export const alsText = () => [stil.d, stil.b, stil.f, stil.h, stil.m].join('|');
 export function setze(s) {
   const n = typeof s === 'string' ? (([d, b, f, h, m]) => ({ d, b, f, h, m }))(s.split('|')) : { ...stil, ...s };

@@ -256,3 +256,4 @@ html:not([data-grund=keiner]) main .goldspur .b.voll{background:var(--gr);color:
 @keyframes schein{0%{transform:translateX(-190%) skewX(-18deg)}26%,100%{transform:translateX(250%) skewX(-18deg)}}
 [data-satz=metall] .gfig::after{content:"";grid-area:1/1;place-self:start end;width:30%;height:30%;background:radial-gradient(circle,#fff 30%,#ffd84d 60%,#e08a00);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:funkeln 2.8s ease-in-out infinite}@keyframes funkeln{0%,100%{transform:scale(1)}50%{transform:scale(.5) rotate(45deg)}}
 [data-leben=aus] :is(.schein i,.gfig::after),[data-leben=aus] .gfig::after{animation:none!important}@media(prefers-reduced-motion:reduce){.schein i,[data-satz=metall] .gfig::after{animation:none!important}}
+.schnitt{position:absolute;z-index:12;overflow:hidden;pointer-events:none}.schnitt>*{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box}.schnitt>i{background:#fff;opacity:0}
