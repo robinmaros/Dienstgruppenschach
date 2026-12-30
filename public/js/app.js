@@ -290,7 +290,7 @@ const akt = {
   pushsetup() {
     const da = dienst();
     zeigeDlg(`<form><h2>Benachrichtigungen einrichten</h2><p>Dafür braucht die App einen kleinen Weiterleiter. Er läuft kostenlos in deinem eigenen Cloudflare-Konto und kann die Nachrichten nicht lesen. Das machst du nur einmal.</p>
-      <ol class="schritte"><li>Tippe auf den Knopf, leg ein Cloudflare-Konto an oder melde dich an und verbinde GitHub. Dort entsteht dabei ein kleines neues Projekt „schach-push“.<a class="b voll breit" target="_blank" rel="noopener" href="https://deploy.workers.cloudflare.com/?url=https://github.com/robinmaros/dienstgruppenschach/tree/main/push-dienst">Weiterleiter anlegen</a></li>
+      <ol class="schritte"><li>Tippe auf den Knopf, leg ein Cloudflare-Konto an oder melde dich an und verbinde GitHub. Dort entsteht dabei ein kleines neues Projekt „schach-push“.<a class="b voll breit" target="_blank" rel="noopener" href="https://deploy.workers.cloudflare.com/?url=https://github.com/robinmaros/Dienstgruppenschach/tree/main/push-dienst">Weiterleiter anlegen</a></li>
       <li>Ändere dort nichts und bestätige unten. Nach etwa einer Minute zeigt Cloudflare eine Adresse, die auf <b>workers.dev</b> endet.</li><li>Kopiere sie hier hinein:</li></ol>
       <label class="feld">Adresse<input id="purl" required autocomplete="off" autocapitalize="off" inputmode="url" placeholder="schach-push.….workers.dev" value="${esc(da?.url || '')}"></label><p class="fehler" role="alert"></p><button class="b voll breit">Prüfen und speichern</button>${da ? '<button type="button" class="b breit" id="pweg">Für alle abschalten</button>' : ''}</form>`);
     if (da) $('#pweg').onclick = () => { dlg.close(); tu({ [`players/${ich}/push`]: null }, 'Für alle abgeschaltet.'); };
