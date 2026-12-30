@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { berechne } from '../public/js/elo.js';
 import { leiter } from '../public/js/ehren.js';
 import { SAETZE } from '../public/js/figuren.js';
-import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, BILDER, KOPF_FRIST } from '../public/js/taler.js';
+import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, BILDER, KOPF_FRIST } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
 const rechne = (p, players, games, jetzt = T + 2 * H, hat = [], pokale = 0) => { const W = berechne(games); return konto(p, { players, games, W, L: leiter(W, jetzt), hat, pokale, jetzt }); };
@@ -47,4 +47,18 @@ test('Geschenke zählen nur vom Verwalter und höchstens 200', () => {
   const t = (an, n) => ({ taler: { geschenk: { x: { an, n, grund: 'Kuchen', ts: 1 } } } }), pl = { a: { name: 'A', ...t('b', 50) }, b: { name: 'B', ...t('b', 100) } };
   const W = berechne({}), k = (p, admin) => konto(p, { players: pl, games: {}, W, L: leiter(W, 2), hat: [], pokale: 0, jetzt: 2, admin }).stand;
   assert.deepEqual([k('b', 'a'), k('b', undefined), k('a', 'a')], [50, 0, 0]); assert.equal(geschenke({ a: t('a', 9999) }, 'a')[0].n, 200); assert.equal(geschenke({ a: t('weg', 5) }, 'a').length, 0);
+});
+test('Schenken untereinander: Taler mit Tagesgrenze, Waren nur einmal', () => {
+  const x = (an, n, ts, m = {}) => ({ an, n, ts, ...m }), pl = { a: { name: 'A', taler: { gabe: { g1: x('b', 60, T), g2: x('b', 50, T + 1), g3: x('b', 40, T + 2), g4: x('b', 100, T + 24 * H), g5: x('a', 5, T), g6: x('b', -5, T), w1: { an: 'b', ware: 'bild-hund', ts: T + 5 } } } },
+    b: { name: 'B', taler: { an: { bild: 'hund' } } }, c: { name: 'C', taler: { gabe: { w2: { an: 'b', ware: 'bild-hund', ts: T + 6 }, w3: { an: 'b', ware: 'bild-quatsch', ts: T }, w4: { an: 'b', ware: 'rahmen-gold', ts: T + 9 } } } } };
+  pl.b.taler.kauf = { 'rahmen-gold': T + 8 };
+  const l = gaben(pl); assert.deepEqual(l.map(y => y.id).sort(), ['g1', 'g3', 'g4', 'w1']); assert.equal(l.find(y => y.id === 'w1').n, 100);
+  const k = p => rechne(p, pl, {}, T + 30 * H); assert.equal(k('a').aus, 300); assert.equal(k('b').ein.geschenke, 200); assert.equal(k('b').aus, 180); assert.equal(k('c').aus, 0);
+  assert.equal(heuteFrei(l, 'a', T + H), 0); assert.equal(heuteFrei(l, 'c', T), 100);
+  assert.equal(traegt(pl.b.taler).bild, null); assert.equal(traegt(pl.b.taler, new Set(['bild-hund'])).bild, 'hund');
+});
+test('Reine Geschenke lassen sich nicht selbst kaufen, Orden gibt es mehrmals', () => {
+  for (const w of NUR_GABE) { const [r, k] = w.split('-'); assert.ok(REGALE[r][1][k]?.[1] > 0, w); assert.equal(besitzt({ kauf: { [w]: 1 } }, r, k), false); assert.equal(besitzt({}, r, k, new Set([w])), true); }
+  const o = ts => ({ an: 'b', ware: 'orden-kaffee', ts }), pl = { a: { name: 'A', taler: { gabe: { x: o(1), y: o(2), z: { an: 'a', ware: 'orden-kaffee', ts: 3 }, r: { an: 'b', ware: 'rahmen-herz', ts: 4 } } } }, b: { name: 'B', taler: { kauf: { 'rahmen-herz': 1 } } } };
+  assert.deepEqual(gaben(pl).map(x => x.id), ['r', 'y', 'x']);
 });
