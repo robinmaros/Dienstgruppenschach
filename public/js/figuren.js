@@ -129,6 +129,13 @@ export function symbole(satz, v = '') {
   for (const f of 'wb') for (const k of 'kqrbnp') r += `<symbol id="${v}${f}${k}" viewBox="0 0 40 40" overflow="visible">${s.bild ? `<image href="${bild(`${satz}-${f}${k}`)}" width="40" height="40"/>` : s.form[k]({ ...s[f], dk: f === 'b' })}</symbol>`;
   return r;
 }
+// Umriss einer Figur als Adresse, für den Glanz auf goldenen Figuren
+export function umriss(satz, k) {
+  if (SAETZE[satz].bild) return bild(`${satz}-${k}`);
+  if (satz !== 'klassisch') return figurBild(satz, k);
+  const d = document.createElement('div'); d.innerHTML = `<svg>${KLASSISCH}</svg>`; const s = d.querySelector('#' + k);
+  return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${s.getAttribute('viewBox') || '0 0 40 40'}">${s.innerHTML}</svg>`);
+}
 // Eine einzelne Figur als eigenständiges Bild, für Profilbilder
 const einzel = new Map();
 export function figurBild(satz, k) {

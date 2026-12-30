@@ -167,7 +167,7 @@ function bild(jetzt) {
 const los = () => { if (!laeuft) { laeuft = true; letzt = performance.now(); requestAnimationFrame(bild); } };
 addEventListener('resize', masse); ruhig.addEventListener('change', () => stelle());
 export function stelle(m, g, s) {
-  if (m !== undefined) modus = STUFEN[m] ? m : null; if (g) grund = g; if (s) satz = s;
+  if (m !== undefined) modus = STUFEN[m] ? m : null; document.documentElement.dataset.leben = stufe(); if (g) grund = g; if (s) satz = s;
   if (szeneVon !== grund) { szeneVon = grund; szene = WELT[grund]?.() || null; }
   if (!W) masse(); maleSzene(); los();
 }

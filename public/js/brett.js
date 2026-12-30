@@ -1,7 +1,10 @@
 // Schachbrett: Antippen oder Ziehen, zeigt erlaubte Felder, letzten Zug und Schach.
 const FELD = (i, flip) => { const r = flip ? i >> 3 : 7 - (i >> 3), f = flip ? 7 - (i & 7) : i & 7; return 'abcdefgh'[f] + (r + 1); };
 const NAMEN = { k: 'König', q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer', p: 'Bauer' };
-export const figur = (c, p, gold) => `<svg class="fig${gold ? ` gold-${c}` : ''}" viewBox="0 0 40 40" aria-hidden="true"><use href="#${c}${p}"/></svg>`;
+const bildchen = (c, p, k) => `<svg class="${k}" viewBox="0 0 40 40" aria-hidden="true"><use href="#${c}${p}"/></svg>`;
+// Goldene Figuren bekommen einen Lichtschein darüber, auf ihre Form zugeschnitten (Masken setzt design.js)
+export const figur = (c, p, gold) => gold ? `<span class="fig gfig" aria-hidden="true">${bildchen(c, p, `gold-${c}`)}<span class="schein s-${c}${p}"><i></i></span></span>` : bildchen(c, p, 'fig');
+const TAKT = 5; // Sekunden, wie die Animation „schein“ in style.css
 
 export function ausFen(fen) {
   const m = {};
@@ -37,7 +40,10 @@ export function brett(el, onZug, fx) {
         zs.some(z => z.to === f) && (p ? 'schlag' : 'ziel'), ziele(f).length && 'kann'].filter(Boolean).join(' ');
       b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}` : ''));
       const html = (p ? figur(p[0], p[1], st.gold?.has(f)) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
-      if (b._h !== html) { b.innerHTML = html; b._h = html; }
+      if (b._h !== html) {
+        b.innerHTML = html; b._h = html;
+        const s = b.querySelector('.schein i'); if (s) s.style.animationDelay = `${((x + y) * .1 - performance.now() / 1e3 % TAKT).toFixed(2)}s`; // als Welle übers Brett, auch nach einem Zug im Takt
+      }
     });
   }
   // Pfeile der Analyse: [von, nach, Art]

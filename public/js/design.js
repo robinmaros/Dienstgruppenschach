@@ -1,5 +1,5 @@
 // Designs: jeder wählt für sich ein Komplett-Design und kann Brett, Figuren und Hintergrund einzeln tauschen.
-import { SAETZE, symbole } from './figuren.js';
+import { SAETZE, umriss, symbole } from './figuren.js';
 import * as Fx from './effekte.js';
 
 const FARBEN = { gruen: ['Grün', 155, 48], blau: ['Blau', 214, 58], tuerkis: ['Türkis', 188, 62, 25], violett: ['Violett', 266, 40], rosa: ['Rosa', 332, 52, 39], rot: ['Rot', 354, 62, 31], orange: ['Orange', 22, 76, 33], grau: ['Grau', 215, 7] };
@@ -50,6 +50,10 @@ export const teile = s => { const d = DESIGNS[s.d]; return { brett: s.b || d.bre
 const url = n => `url("${new URL('../bilder/' + n, import.meta.url).href}")`;
 export function grundCss(g, bg) { const x = GRUENDE[g]; return x.b ? `linear-gradient(${klar(bg, x.o)},${klar(bg, x.o)}),${url(x.b)}` : 'none'; }
 
+function masken(satz) {
+  let st = document.getElementById('masken'); if (!st) { st = document.createElement('style'); st.id = 'masken'; document.head.append(st); }
+  st.textContent = ['w', 'b'].flatMap(f => [...'kqrbnp'].map(k => { const u = `url("${umriss(satz, f + k).replace(/'/g, '%27')}") center/100% 100% no-repeat`; return `.s-${f}${k}{-webkit-mask:${u};mask:${u}}`; })).join('');
+}
 export function anwenden() {
   const f = farbenVon(stil.d, stil.m), t = teile(stil), b = BRETTER[t.brett], w = document.documentElement, set = (k, v) => w.style.setProperty('--' + k, v);
   for (const k of ['bg', 'fl', 'ink', 'leise', 'linie', 'gr', 'gr2', 'link', 'auf', 'rot']) set(k, f[k]);
@@ -57,9 +61,9 @@ export function anwenden() {
   set('btex', b.t ? url(b.t + '.jpg') : 'none'); set('ziel', '#0b1f1770'); set('grund', grundCss(t.grund, f.bg));
   set('hf', `${DESIGNS[stil.d].schrift ? `"${DESIGNS[stil.d].schrift}",` : ''}"Barlow Condensed","Arial Narrow",sans-serif`);
   w.style.colorScheme = f.dunkel ? 'dark' : 'light';
-  w.dataset.grund = t.grund; w.dataset.schrift = DESIGNS[stil.d].schrift ? DESIGNS[stil.d].schrift.split(' ')[0].toLowerCase() : '';
+  w.dataset.grund = t.grund; w.dataset.satz = t.satz; w.dataset.schrift = DESIGNS[stil.d].schrift ? DESIGNS[stil.d].schrift.split(' ')[0].toLowerCase() : '';
   w.dataset.brett = [b.rand && 'rand', b.glanz && 'glanz', b.netz && 'netz'].filter(Boolean).join(' ');
-  const svg = document.getElementById('figuren'); if (svg.dataset.satz !== t.satz) { svg.innerHTML = symbole(t.satz); svg.dataset.satz = t.satz; }
+  const svg = document.getElementById('figuren'); if (svg.dataset.satz !== t.satz) { svg.innerHTML = symbole(t.satz); svg.dataset.satz = t.satz; masken(t.satz); }
   Fx.stelle(undefined, t.grund, t.satz);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', f.gr);
 }
