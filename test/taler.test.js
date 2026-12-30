@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { berechne } from '../public/js/elo.js';
 import { leiter } from '../public/js/ehren.js';
 import { SAETZE } from '../public/js/figuren.js';
-import { konto, kopfgelder, wetten, quote, wettbar, traegt, BILDER, KOPF_FRIST } from '../public/js/taler.js';
+import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, BILDER, KOPF_FRIST } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
 const rechne = (p, players, games, jetzt = T + 2 * H, hat = [], pokale = 0) => { const W = berechne(games); return konto(p, { players, games, W, L: leiter(W, jetzt), hat, pokale, jetzt }); };
@@ -42,4 +42,9 @@ test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gi
   assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, gold: ['k'] }); assert.deepEqual(traegt(undefined).gold, []);
   assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
   for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && preis > 0 && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
+});
+test('Geschenke zählen nur vom Verwalter und höchstens 200', () => {
+  const t = (an, n) => ({ taler: { geschenk: { x: { an, n, grund: 'Kuchen', ts: 1 } } } }), pl = { a: { name: 'A', ...t('b', 50) }, b: { name: 'B', ...t('b', 100) } };
+  const W = berechne({}), k = (p, admin) => konto(p, { players: pl, games: {}, W, L: leiter(W, 2), hat: [], pokale: 0, jetzt: 2, admin }).stand;
+  assert.deepEqual([k('b', 'a'), k('b', undefined), k('a', 'a')], [50, 0, 0]); assert.equal(geschenke({ a: t('a', 9999) }, 'a')[0].n, 200); assert.equal(geschenke({ a: t('weg', 5) }, 'a').length, 0);
 });

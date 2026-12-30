@@ -62,10 +62,16 @@ export function wetten(players, games) {
   return r;
 }
 
+// ---------- Geschenke ----------
+// Nur was beim Verwalter eingetragen ist, zählt; alle können die Liste sehen
+export const GESCHENK_MAX = 200;
+export const geschenke = (players, admin) => Object.entries(players?.[admin]?.taler?.geschenk || {}).filter(([, x]) => x?.n > 0 && players[x.an])
+  .map(([id, x]) => ({ id, an: x.an, n: Math.min(GESCHENK_MAX, Math.floor(x.n)), grund: String(x.grund || '').slice(0, 60), ts: x.ts })).sort((a, b) => b.ts - a.ts);
+
 // ---------- Guthaben ----------
 // hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
-export function konto(p, { players, games, W, L, hat, pokale, jetzt }) {
-  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0 }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
+export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin }) {
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
   const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
   for (const [id, g] of W.liste) if (mit(g)) {
     const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;

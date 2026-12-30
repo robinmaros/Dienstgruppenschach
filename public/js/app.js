@@ -44,7 +44,7 @@ const beiname = p => { const t = an(p).titel; return t ? `<em class="beiname">${
 const muenze = '<svg class="muenze" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#b87812"/><circle cx="12" cy="11.4" r="10.4" fill="#f5c542"/><circle cx="12" cy="11.4" r="7.9" fill="none" stroke="#c98a18" stroke-width="1.3"/><path d="M7.4 14.6h9.2l.9-6-3 2L12 6.8 9.500 10.600l-3-2z" fill="#a86a0c"/></svg>';
 const taler = n => `<span class="taler">${muenze}${n}</span>`;
 let kontoC = null; // wird bei jeder Änderung der Daten neu berechnet
-const konto = () => kontoC ??= Ta.konto(ich, { players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now() });
+const konto = () => kontoC ??= Ta.konto(ich, { players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now(), admin: S.admin });
 const gesucht = () => { const m = {}; for (const k of Ta.kopfgelder(S.players, W, store.now())) if (k.stand === 'offen' && !S.players[k.auf].off) (m[k.auf] ??= { p: k.auf, n: 0, von: [] }, m[k.auf].n += k.n, m[k.auf].von.push(k.von)); return Object.values(m).sort((a, b) => b.n - a.n); };
 const kopfAuf = p => gesucht().find(x => x.p === p)?.n || 0;
 const steckbrief = x => `<a class="steckbrief" href="#spieler-${esc(x.p)}"><span>Gesucht</span>${pbild(x.p, 'gr')}<b>${nm(x.p)}</b>${taler(x.n)}</a>`;
@@ -414,6 +414,14 @@ const akt = {
       if (await tu({ [`players/${ich}/taler/kopf/${neueId()}`]: { auf: p, n, ts: store.TS } })) { toast(`${n} Taler auf ${name(p)} ausgesetzt.`); sag(p, 'Kopfgeld', `Auf dich sind jetzt ${kopfAuf(p)} Taler ausgesetzt.`, 'spieler-' + p, 'kopf'); }
     };
   },
+  schenken(p) {
+    zeigeDlg(`<form><h2>${p === ich ? 'Dir selbst' : nm(p)} Taler schenken</h2><fieldset><legend>Wie viel?</legend>${wahl('n', [10, 25, 50, 100, 200].map(n => [n, n]), 50)}</fieldset><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Kuchen mitgebracht"></label><p class="klein">Alle sehen das Geschenk mit Grund im Laden.</p><button class="b voll breit">Schenken</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const d = new FormData(e.target), n = +d.get('n'), grund = d.get('g').trim(); if (!grund) return; dlg.close();
+      if (await tu({ [`players/${ich}/taler/geschenk/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag(p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler: ${grund}`, 'laden', 'geschenk');
+    };
+  },
+  async geschenkweg(id) { if (await frage('Geschenk zurücknehmen?', 'Zurücknehmen', true)) tu({ [`players/${ich}/taler/geschenk/${id}`]: null }, 'Zurückgenommen.'); },
   wette(f) {
     const id = offen, g = S.games[id], p = g[f], st = konto().stand, q = Ta.quote(elo(p), elo(g[f === 'w' ? 'b' : 'w'])), stufen = [5, 10, 25, 50].filter(n => n <= st);
     if (!stufen.length) return toast('Dafür brauchst du mindestens 5 Taler.', 'Zum Laden', () => location.hash = 'laden');
@@ -587,13 +595,14 @@ function zeigeErfolge(neu) {
 
 // ---------- Taler: Begrüßung, kassierte Kopfgelder und Wetten ----------
 function talerMelde() {
-  const c = konto(), fertig = [...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
+  const c = konto(), fertig = [...Ta.geschenke(S.players, S.admin).filter(x => x.an === ich).map(x => ['g' + x.id, () => beschenkt(x)]), ...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
   const kenne = merke.get('taler-' + ich), alt = (kenne || '').split(',');
   if (kenne == null || fertig.some(([k]) => !alt.includes(k))) merke.set('taler-' + ich, ['da', ...fertig.map(([k]) => k)].join());
-  if (kenne != null) return fertig.filter(([k]) => !alt.includes(k)).forEach(([k, f]) => k[0] === 'k' ? feiere(f, 1600) : setTimeout(() => ich && f(), 1800));
+  if (kenne != null) return fertig.filter(([k]) => !alt.includes(k)).forEach(([k, f]) => k[0] !== 'w' ? feiere(f, 1600) : setTimeout(() => ich && f(), 1800));
   if (c.stand >= 20) feiere(() => { ton(784, 988, 1319); geldFenster(`<h2>Du hast ${c.stand} Taler!</h2><p>Neu: Für Partien, Siege, Erfolge und den Thron gibt es Taler. Alles Bisherige zählt schon mit.</p><p>Im Laden warten Profilbilder, Rahmen und goldene Figuren. Und auf jeden kannst du ein Kopfgeld aussetzen.</p>`, 'Zum Laden', 'laden'); }, 1600);
 }
 const geldFenster = (html, t, hash) => { zeigeDlg(`<div class="erfolg s3 geldf"><div class="buehne"><div class="strahlen"></div>${muenze}<div class="konfetti"></div></div>${html}<div class="reihe">${hash ? `<button type="button" class="b" data-a="zu">Später</button><a class="b voll" href="#${hash}">${t}</a>` : `<button type="button" class="b voll" data-a="zu">${t}</button>`}</div></div>`); konfetti(3); };
+const beschenkt = x => { ton(784, 988, 1319, 1568); navigator.vibrate?.([60, 50, 180]); geldFenster(`<h2>${x.n} Taler für dich!</h2><p>${S.admin === ich ? 'Du beschenkst dich selbst' : `${nm(S.admin)} schenkt dir ${taler(x.n)}`}</p><p><b>${esc(x.grund)}</b></p>`, 'Danke!'); };
 const kassiert = k => { ton(784, 988, 1319, 1568); navigator.vibrate?.([60, 50, 180]); geldFenster(`<h2>Kopfgeld kassiert!</h2><p>Du hast ${nm(k.auf)} geschlagen und bekommst ${taler(`+${k.n}`)}</p>`, 'Super!'); };
 
 // ---------- Thronwechsel feiern, auch wenn die App dabei geschlossen war ----------
@@ -796,7 +805,7 @@ function vSpieler(p) {
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -851,11 +860,12 @@ function wettBild(id, g) {
 }
 // ---------- Laden ----------
 let regal = 'bild';
-const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten' };
+const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten', geschenke: 'Geschenke' };
 const probeBild = (r, k) => { const t = an(ich); return r === 'bild' ? bildVon({ bild: k }, ich, 'mi') : r === 'rahmen' ? bildVon({ ...t, rahmen: k }, ich, 'mi') : r === 'gold' ? `<span class="goldp">${figur('w', k, true)}${figur('b', k, true)}</span>` : `<em class="beiname gr">${Ta.TITEL[k][0]}</em>`; };
 const aktiv = (r, k) => r === 'gold' ? an(ich).gold.includes(k) : an(ich)[r] === k;
 function vLaden() {
   const c = konto(), t = S.players[ich]?.taler, [, ware] = Ta.REGALE[regal], L_ = Ta.LOHN, meineK = Ta.kopfgelder(S.players, W, store.now()).filter(k => k.von === ich).slice(0, 8), meineW = Ta.wetten(S.players, S.games).filter(x => x.von === ich).sort((a, b) => b.ts - a.ts).slice(0, 8);
+  const gs = Ta.geschenke(S.players, S.admin).slice(0, 10);
   const reihen = Object.entries(ware).sort(([a, x], [b, y]) => Ta.besitzt(t, regal, b) - Ta.besitzt(t, regal, a) || (regal === 'bild' ? 0 : x[1] - y[1]));
   return `<main><h1>Laden</h1><div class="schaufenster">${pbild(ich, 'gr')}<div><b>${nm(ich)}</b>${beiname(ich)}</div><strong>${taler(c.stand)}<small>Guthaben</small></strong></div>
     <div class="reiter regale">${Object.entries(Ta.REGALE).map(([k, [n]]) => `<button data-a="regal" data-v="${k}"${k === regal ? ' aria-current="true"' : ''}>${n}</button>`).join('')}</div>
@@ -864,6 +874,7 @@ function vLaden() {
     <h2>So verdienst du Taler</h2><ul class="liste lohn">${[['Gewertete Partie', L_.partie], ['Sieg, zusätzlich', L_.sieg], ['Thron erobert', L_.thron], ['Jeder Tag auf dem Thron', L_.throntag], ['Erfolg in Bronze, Silber, Gold', Object.values(L_.erfolg).join(' / ')], ['Turniersieg oder Monatspokal', L_.pokal], ['Spaßpartie, bei Sieg', `${L_.spass} / ${L_.spassSieg}`]].map(([a, b]) => `<li><div>${a}</div>${taler(b)}</li>`).join('')}</ul>
     <p class="klein">Pro Tag zählen höchstens 10 gewertete Partien, davon 3 gegen dieselbe Person, und 3 Spaßpartien. Taler sind reines Spielgeld und bringen am Brett keinen Vorteil.</p>
     <h2>Dein Konto</h2><ul class="liste lohn">${Object.entries(c.ein).filter(([, n]) => n).map(([k, n]) => `<li><div>${EIN[k]}</div>${taler(`+${n}`)}</li>`).join('')}${c.aus ? `<li><div>Ausgegeben, ausgesetzt und verwettet</div>${taler(`−${c.aus}`)}</li>` : ''}<li><div><b>Guthaben</b></div>${taler(c.stand)}</li></ul>
+    ${gs.length ? `<h2>Geschenke vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${esc(x.grund)}, ${wann(x.ts)}</p></div>${taler(x.n)}${S.admin === ich ? `<button class="b" data-a="geschenkweg" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
     ${meineK.length ? `<h2>Deine Kopfgelder</h2><ul class="liste">${meineK.map(k => `<li><div><b>${nm(k.auf)}</b><p>${k.stand === 'offen' ? `offen bis ${new Date(k.bis).toLocaleDateString('de-DE')}` : k.stand === 'verfallen' ? 'nicht geholt, Taler zurück' : `kassiert von ${nm(k.wer)}`}</p></div>${taler(k.n)}</li>`).join('')}</ul>` : ''}
     ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>${{ offen: `läuft noch, Quote ${zahl(x.q)}`, gewonnen: 'gewonnen', verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}</p></div>${taler(x.stand === 'gewonnen' ? `+${x.aus - x.n}` : x.stand === 'verloren' ? `−${x.n}` : x.n)}</li>`).join('')}</ul>` : ''}</main>`;
 }
