@@ -5,14 +5,19 @@
   "type": "module",
   "scripts": {
     "start": "npx --yes http-server public -p 8080 -c-1",
-    "test": "node --test test/elo.test.js",
+    "test": "node --test test/elo.test.js test/engine.test.js",
     "test:rules": "firebase emulators:exec --only auth,database --project demo-schach \"node --test --test-force-exit test/rules.test.js\"",
     "build:rules": "node tools/rules.js",
-    "build:vendor": "node tools/vendor.js"
+    "build:vendor": "node tools/vendor.js",
+    "build:bilder": "node tools/bilder.js && node tools/szenen.js"
   },
   "devDependencies": {
     "@fontsource/barlow": "^6.0.1",
     "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/medievalsharp": "^6.0.0",
+    "@fontsource/mochiy-pop-one": "^6.0.1",
+    "@fontsource/orbitron": "^6.0.0",
     "chess.js": "^1.4.0",
     "esbuild": "^0.28.2",
     "firebase": "^13.5.1",
