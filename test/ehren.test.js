@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { berechne } from '../public/js/elo.js';
-import { monat, leiter, thronzeit, meister, turnierStand, erfolge } from '../public/js/ehren.js';
+import { monat, leiter, thronzeit, meister, turnierStand, erfolge, erfolgsstand, ERFOLGE } from '../public/js/ehren.js';
 import { auswerten, inWorten } from '../public/js/analyse.js';
 import { analysiere } from '../public/js/engine.js';
 const T = s => Date.parse(s), g = (w, b, res, end, mehr = {}) => ({ kind: 'real', status: 'done', w, b, res, end: typeof end === 'string' ? T(end) : end, ...mehr });
@@ -43,7 +43,7 @@ test('Turnier: erste Partie nach dem Start zählt, Sieger erst wenn alle gespiel
 });
 test('Erfolge: Narrenmatt, Serie, Comeback, Riesentöter', () => {
   const games = { m: g('x', 'y', '0-1', 1, { kind: 'online', why: 'matt', moves: 'f2f3 e7e5 g2g4 d8h4', n: 4 }) };
-  let e = erfolge('y', berechne(games)); assert.ok(e.includes('schnell') && e.includes('sieg1')); assert.ok(!erfolge('x', berechne(games)).length);
+  let e = erfolge('y', berechne(games)); assert.ok(e.includes('schnell') && e.includes('sieg1')); assert.deepEqual(erfolge('x', berechne(games)), ['p1', 'narr']);
   const v = {}; for (let i = 0; i < 6; i++) v['v' + i] = g('x', 'y', '1-0', i); v.z = g('y', 'x', '1-0', 9);
   assert.ok(erfolge('x', berechne(v)).includes('serie')); e = erfolge('y', berechne(v)); assert.ok(e.includes('comeback') && e.includes('riese'));
 });
@@ -53,4 +53,16 @@ test('Analyse findet den entscheidenden Fehler', () => {
   const r = auswerten(a.map(x => x.wert), a.map(x => x.best), z, '1-0');
   assert.equal(r.entscheidend.zug, 5); assert.equal(r.entscheidend.art, 'Patzer'); assert.equal(a[6].best, 'h5f7'); assert.notEqual(r.entscheidend.besser, 'g8f6');
   assert.equal(inWorten(r.entscheidend.nachher), 'es droht Matt');
+});
+test('Weitere Erfolge: Zähler, Revanche, Thronwache, besondere Matts', () => {
+  const o = (w, b, res, end, moves, why = 'matt') => g(w, b, res, end, { kind: 'online', why, moves, n: moves.split(' ').length }), jetzt = 100 * TAG;
+  const G = { a: g('x', 'y', '1-0', TAG), b: g('y', 'x', '1-0', 2 * TAG), c: o('x', 'y', '1-0', 3 * TAG, 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'), d: g('x', 'z', '1-0', 4 * TAG) };
+  let W = berechne(G), x = erfolgsstand('x', W, {}, leiter(W, jetzt), jetzt, ['turnier']);
+  for (const k of ['p1', 'sieg1', 'revanche', 'blitz', 'schnell', 'thron', 'wache', 'turnier']) assert.ok(x.hat.has(k), k);
+  assert.deepEqual(x.stand.p10, [4, 10]); assert.deepEqual(x.stand.thron3, [1, 3]); assert.ok(!x.hat.has('angst') && !x.hat.has('meister') && !x.hat.has('serie3'));
+  assert.ok(erfolge('y', W).includes('narr'));
+  // En passant, dann Aufgabe; Legals Matt: Springer setzt matt bei weniger Material
+  W = berechne({ e: o('x', 'y', '1-0', TAG, 'e2e4 a7a6 e4e5 d7d5 e5d6', 'aufgabe'), l: o('x', 'y', '1-0', TAG * 2, 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6 f3e5 g4d1 c4f7 e8e7 c3d5') });
+  const l = erfolge('x', W); for (const k of ['ep', 'springer', 'opfer', 'blitz']) assert.ok(l.includes(k), k);
+  for (const [k, e] of Object.entries(ERFOLGE)) assert.ok(e[0] && e[1] && [1, 2, 3].includes(e[2]) && 'kqrbnp'.includes(e[3]), k);
 });

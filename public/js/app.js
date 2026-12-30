@@ -418,6 +418,42 @@ function tourBrett() {
   anfang();
 }
 
+// ---------- Feiern: ein Fenster nach dem anderen, nie über einem offenen Dialog oder mitten in einer Partie mit Uhr ----------
+const feiern = []; let feierUhr = 0;
+function feiere(zeig, warte = 0) { feiern.push(zeig); clearTimeout(feierUhr); feierUhr = setTimeout(feierWeiter, warte); }
+function feierWeiter() {
+  clearTimeout(feierUhr); if (!ich) return void (feiern.length = 0); if (!feiern.length) return;
+  const g = S.games[offen]; if (dlg.open || (g?.status === 'live' && g.tc && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
+  feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
+}
+const STUFE = { 1: 'Bronze', 2: 'Silber', 3: 'Gold' };
+const medaille = (k, zu) => { const [, , st, f, geheim] = Eh.ERFOLGE[k]; return `<span class="medaille s${st}${zu ? ' fehlt' : ''}">${zu && geheim ? '<b>?</b>' : figur('w', f)}</span>`; };
+const meinStand = (p = ich) => Eh.erfolgsstand(p, W, S.players[p]?.bot, L, store.now(), (titel()[p] || []).map(t => t.art));
+function konfetti(stufe) {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const huelle = dlg.querySelector('.konfetti'), farben = [['#c98352', '#f0c9a8', '#fff'], ['#c9d3dc', '#7fa6c9', '#fff'], ['#f2c14e', '#ff7a45', '#fff3c4', '#6fd3a5']][stufe - 1]; if (!huelle) return;
+  for (let i = 0; i < 26 + stufe * 18; i++) {
+    const x = document.createElement('i'), w = Math.random() * Math.PI * 2, d = 90 + Math.random() * 190, s = 6 + Math.random() * 7; huelle.append(x);
+    Object.assign(x.style, { background: farben[i % farben.length], width: `${s}px`, height: `${s * (i % 3 ? .5 : 1)}px`, borderRadius: i % 4 ? '1px' : '50%' });
+    x.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: `translate(${Math.cos(w) * d}px,${Math.sin(w) * d * .8 - 60}px) rotate(${Math.random() * 500}deg)`, opacity: 1, offset: .45, easing: 'ease-in' }, { transform: `translate(${Math.cos(w) * d * 1.15}px,${Math.sin(w) * d * .8 + 260}px) rotate(${Math.random() * 1100}deg)`, opacity: 0 }], { duration: 1700 + Math.random() * 900, delay: 420, easing: 'cubic-bezier(.1,.7,.4,1)', fill: 'both' });
+  }
+}
+function zeigeErfolge(neu) {
+  const max = Math.max(...neu.map(k => Eh.ERFOLGE[k][2])), viele = neu.length > 3, st = meinStand().hat.size, alle = Object.keys(Eh.ERFOLGE).length;
+  const eins = (k, rest) => {
+    const [n, wie, stufe] = Eh.ERFOLGE[k]; ton(...[[523, 659, 784], [523, 659, 784, 1047], [392, 523, 659, 784, 1047, 1319]][stufe - 1]); navigator.vibrate?.(stufe === 3 ? [60, 50, 60, 50, 180] : [50, 40, 90]);
+    zeigeDlg(`<div class="erfolg s${stufe}"><div class="buehne"><div class="strahlen"></div>${medaille(k)}<div class="konfetti"></div></div><p class="stufe">Erfolg in ${STUFE[stufe]}</p><h2>${n}</h2><p>${wie}</p><p class="klein">${st} von ${alle} Erfolgen</p>
+      <div class="reihe"><button type="button" class="b" id="eteil">Teilen</button><button type="button" class="b voll" data-a="zu">${rest ? `Weiter (noch ${rest})` : 'Super!'}</button></div></div>`);
+    $('#eteil').onclick = () => { teile(`Ich habe im Dienstgruppenschach den Erfolg „${n}“ geholt: ${wie}.`); }; konfetti(stufe);
+  };
+  if (!viele) return neu.forEach((k, i) => feiere(() => eins(k, neu.length - 1 - i), i ? 0 : 1600));
+  feiere(() => {
+    ton(392, 523, 659, 784, 1047); navigator.vibrate?.([50, 40, 90]);
+    zeigeDlg(`<div class="erfolg s${max}"><div class="buehne klein2"><div class="strahlen"></div>${medaille(neu.find(k => Eh.ERFOLGE[k][2] === max))}<div class="konfetti"></div></div><h2>${neu.length} neue Erfolge!</h2><ul>${neu.map(k => `<li>${medaille(k)}<div><b>${Eh.ERFOLGE[k][0]}</b><small>${Eh.ERFOLGE[k][1]}</small></div></li>`).join('')}</ul><button type="button" class="b voll breit" data-a="zu">Super!</button></div>`);
+    konfetti(max); dlg.scrollTop = 0;
+  }, 1600);
+}
+
 // ---------- Thronwechsel feiern, auch wenn die App dabei geschlossen war ----------
 function thronMelde() {
   const t = L.thron.at(-1); if (t && (!S.players[t.p] || S.players[t.p].off)) return;
@@ -427,8 +463,8 @@ function thronMelde() {
   const opfer = t.vorher && S.players[t.vorher] ? name(t.vorher) : '';
   if (t.p === ich) {
     if (t.id && store.now() - t.von < 6e4) sag(aktive(), 'Thronwechsel', `${name(ich)} hat ${opfer} vom Thron gestoßen!`, 'rangliste', 'thron');
-    return void setTimeout(() => {
-      if (!ich || dlg.open) return; ton(392, 523, 659, 784);
+    return void feiere(() => {
+      ton(392, 523, 659, 784);
       zeigeDlg(`<div class="gekroent"><div>${krone}${figur('w', 'k')}</div><h2>Der Thron gehört dir!</h2><p>${!opfer ? '' : t.id ? `Du hast ${esc(opfer)} gestürzt. ` : `${esc(opfer)} hat zu lange pausiert. `}Jetzt wollen dich alle schlagen.</p><a class="b voll breit" href="#rangliste">Zum Thron</a></div>`);
     }, 2600);
   }
@@ -594,18 +630,27 @@ function kurve(v) {
   const pts = v.map((e, i) => `${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
   return `<figure class="kurve"><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Elo-Verlauf von ${v[0]} bis ${v.at(-1)}"><polygon points="2,100 ${pts} 298,100"/><polyline points="${pts}"/></svg><figcaption><span>Tiefststand <b>${lo}</b></span><span>Höchststand <b>${hi}</b></span></figcaption></figure>`;
 }
+let erfAlle = false; akt.erfalle = () => { erfAlle = !erfAlle; render(); };
+function erfolgTeil(p, hat, stand) {
+  const alle = Object.entries(Eh.ERFOLGE), nah = k => stand[k] ? stand[k][0] / stand[k][1] : 0, da = alle.filter(([k]) => hat.has(k)).sort(([, a], [, b]) => b[2] - a[2]);
+  const offen_ = p === ich ? alle.filter(([k]) => !hat.has(k)).sort(([a, x], [b, y]) => !!x[4] - !!y[4] || nah(b) - nah(a) || x[2] - y[2]) : [], zeig = erfAlle ? offen_ : offen_.slice(0, 6);
+  const karte = ([k, [n, wie, st, , geheim]]) => { const zu = !hat.has(k), v = zu && stand[k]; return `<li class="${zu ? '' : 'hat s' + st}">${medaille(k, zu)}<div><b>${zu && geheim ? 'Geheim' : n}</b><small>${zu && geheim ? 'Findest du nur beim Spielen heraus' : wie}</small>${v ? `<span class="balken"><i style="width:${v[0] / v[1] * 100}%"></i></span><small>${v[0]} von ${v[1]}${k[0] === 'e' ? ' Elo-Punkten' : ''}</small>` : ''}</div></li>`; };
+  return `<h2>Erfolge <small>${hat.size} von ${alle.length}</small></h2><p class="stufen">${[3, 2, 1].map(st => `<span class="s${st}"><i></i>${da.filter(([, x]) => x[2] === st).length} ${STUFE[st]}</span>`).join('')}</p>
+    ${da.length ? `<ul class="erfolge">${da.map(karte).join('')}</ul>` : p === ich ? '' : '<p class="leer">Noch keine.</p>'}
+    ${zeig.length ? `<h3>${erfAlle ? 'Noch offen' : 'Als Nächstes'}</h3><ul class="erfolge">${zeig.map(karte).join('')}</ul>` : ''}${offen_.length > 6 ? `<button class="b breit" data-a="erfalle">${erfAlle ? 'Weniger zeigen' : `Alle ${offen_.length} offenen zeigen`}</button>` : ''}`;
+}
 const pushTeil = () => `<div class="reihe links" style="margin-top:8px">${meinGeraet() && Pu.kann() && Notification.permission === 'granted' ? '<button class="b" data-a="pushaus">Benachrichtigungen ausschalten</button><button class="b" data-a="pushtest">Test senden</button>' : '<button class="b voll" data-a="pushan">Benachrichtigungen einschalten</button>'}</div>`;
 function vSpieler(p) {
   if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
   const s = W.stats[p], l = verlauf(p);
-  const bil = p !== ich && bilanzText(p), t = titel()[p] || [], hat = Eh.erfolge(p, W, S.players[p].bot, L, store.now()), alle = Object.entries(Eh.ERFOLGE);
+  const bil = p !== ich && bilanzText(p), t = titel()[p] || [], { hat, stand } = meinStand(p);
   const admin = S.admin === ich;
   return `<main><div class="profil"><div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1><p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
     <div class="reihe links">${p === ich ? `<button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
-    <h2>Erfolge <small>${hat.length} von ${alle.length}</small></h2><ul class="erfolge">${alle.filter(([k]) => p === ich || hat.includes(k)).sort(([a], [b]) => hat.includes(b) - hat.includes(a)).map(([k, [n, wie]]) => `<li class="${hat.includes(k) ? 'hat' : ''}"><b>${n}</b><small>${wie}</small></li>`).join('') || '<li><small>Noch keine.</small></li>'}</ul>
+    ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
     ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
@@ -708,10 +753,11 @@ function melde() {
   }
   gemeldet = new Set(jetzt.keys()); reaktMelde();
   thronMelde();
-  const hat = Eh.erfolge(ich, W, S.players[ich]?.bot, L, store.now()), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
+  const st = meinStand().hat, hat = Object.keys(Eh.ERFOLGE).filter(k => st.has(k)), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
   const neu = kenne == null ? [] : hat.filter(k => !kenne.split(',').includes(k));
-  if (kenne !== hat.join()) merke.set('erfolge-' + ich, hat.join());
-  if (neu.length && neu[0] !== 'thron') setTimeout(() => { ton(523, 659, 784); toast(`Neuer Erfolg: ${Eh.ERFOLGE[neu[0]][0]}`, 'Ansehen', () => location.hash = 'spieler-' + ich); }, 1200);
+  // Einmal Erreichtes wird nicht noch einmal gefeiert, auch wenn eine Partie gelöscht wird
+  if (kenne == null || neu.length) merke.set('erfolge-' + ich, [...new Set([...(kenne || '').split(',').filter(Boolean), ...hat])].join());
+  if (neu.length) zeigeErfolge(neu);
   const n = anzahl(); document.title = (n ? `(${n}) ` : '') + 'Dienstgruppenschach';
   if (n) navigator.setAppBadge?.(n).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
 }
