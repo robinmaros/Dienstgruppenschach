@@ -40,7 +40,7 @@ test('Wetten: Gewinn, Verlust, Remis, offen und ungültig', () => {
 });
 test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gibt es', () => {
   const t = { kauf: { 'bild-hund': 1, 'gold-k': 1 }, an: { bild: 'hund', rahmen: 'gold', gold: { k: true, q: true } } };
-  assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, gold: ['ke'] }); assert.deepEqual(traegt(undefined).gold, []);
+  assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, extra: null, gold: ['ke'] }); assert.deepEqual(traegt(undefined).gold, []);
   assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
   for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && (preis > 0 || `bild-${k}` in TROST) && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
 });

@@ -430,7 +430,7 @@ const akt = {
     const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), fehlt = preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n, ab = Ta.TROST[w];
     if (ab && !da) { const f = ab - (W.stats[ich]?.n || 0); return toast(`Trostpreis: gibt es nach ${ab} Niederlagen. Dir ${f === 1 ? 'fehlt noch 1' : `fehlen noch ${f}`}.`); }
     const anlegen = neu => ({ [`players/${ich}/taler/${r === 'gold' ? `an/gold/${k}` : `an/${r}`}`]: r === 'gold' ? neu : neu ? k : null }), zur = r === 'gold' && da ? Ta.rueckgabe(S.players[ich]?.taler, k) : null, satz = zur && zur.length === 6;
-    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : ''}<p>${ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
+    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : r === 'extra' ? `<p>${Ta.EXTRAS[k][2]}</p>` : ''}<p>${ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
       ${da ? `<button type="button" class="b voll breit" id="anlegen">${auf ? 'Ablegen' : 'Anlegen'}</button>` : fehlt > 0 || nur ? '' : '<button type="button" class="b voll breit" id="kauf">Für mich kaufen</button>'}${fehlt > 0 || ab ? '' : `<button type="button" class="b breit${nur && !da ? ' voll' : ''}" id="gabe">${r === 'orden' ? 'Orden verleihen' : 'Als Geschenk kaufen'}</button>`}${zur ? `<button type="button" class="b breit" id="zurueck">${satz ? 'Ganzen Satz zurückgeben' : 'Zurückgeben'} für ${Ta.zurueckWert(zur)} Taler</button>` : ''}</div>`);
     if (zur) $('#zurueck').onclick = () => rueck(zur);
     if (da) $('#anlegen').onclick = () => { dlg.close(); tu(anlegen(!auf)); };
@@ -506,6 +506,7 @@ const akt = {
   werte() {
     zeigeDlg(`<div><h2>Was ist welche Figur wert?</h2><ul class="liste werte">${[...'pnbrq'].map(t => `<li>${figur('w', t)}<div>${FIGNAME[t]}</div><b>${WERT[t]} ${WERT[t] === 1 ? 'Punkt' : 'Punkte'}</b></li>`).join('')}<li>${figur('w', 'k')}<div>König</div><b>unbezahlbar</b></li></ul><p>Unter jedem Namen siehst du, was die Person geschlagen hat. „+3“ heißt: Ihre Figuren auf dem Brett sind zusammen 3 Punkte mehr wert.</p><p class="klein">Die Punkte sind nur eine Orientierung. Gewonnen hat, wer mattsetzt.</p><button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
   },
+  zumregal(r) { regal = r; location.hash = 'laden'; },
   zugja() { const v = vorschlag; vorschlag = null; if (v && v.id === offen && v.n === hole(offen)?.n) ziehe([v.z], true); },
   zugnein() { vorschlag = null; spielBild(); },
   fragen() {
@@ -915,6 +916,7 @@ function vSpieler(p) {
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
+    ${beuteTeil(p)}
     ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
     ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Als Verwalter schenken</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
@@ -999,8 +1001,15 @@ let regal = 'bild';
 const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten', geschenke: 'Geschenke', trost: 'Trostpäckchen' };
 // Lange Wörter an der richtigen Stelle trennbar machen
 const trenn = t => t.replace(/(Kuchen|Schnecken|Stimmungs|Schwert|Motorrad|Juwelen|Sonnen|Publikums|Ehren|Stehauf|Nacht|Kaffee|Innen|Bauern|Dauer|Taktik|Flucht|Genie|Platz|Blech|Blumen|Groß)(?=[a-zäöüß]{4})/g, '$1\u00ad');
-const probeBild = (r, k) => { const t = an(ich); return r === 'bild' ? bildVon({ bild: k }, ich, 'mi') : r === 'rahmen' ? bildVon({ ...t, rahmen: k }, ich, 'mi') : r === 'gold' ? `<span class="goldp">${figur('w', k[0], true)}${figur('b', k[0], true)}</span>` : r === 'orden' ? orden(k) : `<em class="beiname gr">${trenn(Ta.TITEL[k][0])}</em>`; };
+const probeBild = (r, k) => { const t = an(ich); return r === 'bild' ? bildVon({ bild: k }, ich, 'mi') : r === 'rahmen' ? bildVon({ ...t, rahmen: k }, ich, 'mi') : r === 'gold' ? `<span class="goldp">${figur('w', k[0], true)}${figur('b', k[0], true)}</span>` : r === 'orden' ? orden(k) : r === 'extra' ? `<span class="zbild">${figur('b', 'p')}<b>×${Eh.beute(ich, W).n.p}</b></span>` : `<em class="beiname gr">${trenn(Ta.TITEL[k][0])}</em>`; };
 const orden = k => `<span class="orden"><i></i><span>${Ta.ORDEN[k][2]}</span></span>`;
+function beuteTeil(p) {
+  if (an(p).extra !== 'zaehler') return p === ich && !hatWare(ich, 'extra', 'zaehler') ? '<h2>Beute</h2><p class="leer">Wie viele Bauern und Damen hast du schon geschlagen? Der Beutezähler zeigt es.<br><button class="b" data-a="zumregal" data-v="extra" style="margin-top:12px">Im Laden ansehen</button></p>' : '';
+  const x = Eh.beute(p, W), top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0], mit = top(x.mit), geg = top(x.gegen), zeile_ = (a, b) => `<li><div>${a}</div><b>${b}</b></li>`;
+  return `<h2>Beute</h2><ul class="beutezahl">${[...'pnbrq'].map(t => `<li aria-label="${x.n[t]} ${FIGNAME[t]}">${figur('b', t)}<b>${x.n[t]}</b></li>`).join('')}<li aria-label="${x.matt} Könige mattgesetzt">${figur('b', 'k')}<b>${x.matt}</b></li></ul>
+    ${x.summe ? `<ul class="liste beuteliste">${zeile_('Figuren zusammen', x.summe)}${zeile_('Wert in Punkten', x.punkte)}${zeile_('Schlägt am häufigsten', `${FIGNAME[mit[0]]}, ${mit[1]}-mal`)}${S.players[geg[0]] ? zeile_('Meiste Beute gegen', `${nm(geg[0])}, ${geg[1]}`) : ''}<li><a href="#spiel-${esc(x.beste.id)}">Beste Partie</a><b>${x.beste.n} ${x.beste.n === 1 ? 'Figur' : 'Figuren'}</b></li></ul>` : '<p class="leer">Noch nichts geschlagen.</p>'}
+    <p class="klein">Aus ${x.partien} beendeten Online-${x.partien === 1 ? 'Partie' : 'Partien'}. Beim König zählen die Mattsiege.</p>`;
+}
 function ordenTeil(p) {
   const m = {}; for (const x of gaben().l) if (x.an === p && x.ware?.startsWith('orden-')) (m[x.ware.slice(6)] ??= []).push(x); const l = Object.entries(m); if (!l.length) return '';
   return `<h2>Orden</h2><ul class="orden-liste">${l.map(([k, v]) => `<li>${orden(k)}<div><b>${Ta.ORDEN[k][0]}${v.length > 1 ? ` ×${v.length}` : ''}</b><small>von ${[...new Set(v.map(x => x.von))].map(nm).join(', ')}</small>${v[0].grund ? `<small>„${esc(v[0].grund)}“</small>` : ''}</div></li>`).join('')}</ul>`;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { berechne } from '../public/js/elo.js';
-import { monat, leiter, thronzeit, meister, turnierStand, erfolge, erfolgsstand, ERFOLGE } from '../public/js/ehren.js';
+import { monat, leiter, thronzeit, meister, turnierStand, erfolge, erfolgsstand, ERFOLGE, beute } from '../public/js/ehren.js';
 import { auswerten, inWorten } from '../public/js/analyse.js';
 import { analysiere } from '../public/js/engine.js';
 const T = s => Date.parse(s), g = (w, b, res, end, mehr = {}) => ({ kind: 'real', status: 'done', w, b, res, end: typeof end === 'string' ? T(end) : end, ...mehr });
@@ -65,4 +65,11 @@ test('Weitere Erfolge: Zähler, Revanche, Thronwache, besondere Matts', () => {
   W = berechne({ e: o('x', 'y', '1-0', TAG, 'e2e4 a7a6 e4e5 d7d5 e5d6', 'aufgabe'), l: o('x', 'y', '1-0', TAG * 2, 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6 f3e5 g4d1 c4f7 e8e7 c3d5') });
   const l = erfolge('x', W); for (const k of ['ep', 'springer', 'opfer', 'blitz']) assert.ok(l.includes(k), k);
   for (const [k, e] of Object.entries(ERFOLGE)) assert.ok(e[0] && e[1] && [1, 2, 3].includes(e[2]) && 'kqrbnp'.includes(e[3]), k);
+});
+test('Beute: zählt Geschlagenes aus Online-Partien, auch en passant und Spaßpartien', () => {
+  const g = (w, b, moves, x = {}) => ({ kind: 'online', status: 'done', w, b, res: '1-0', why: 'aufgabe', moves, n: moves.split(' ').length, end: 1e12, ...x });
+  const W = berechne({ a: g('x', 'y', 'e2e4 d7d5 e4d5 d8d5 b1c3 a7a6 c3d5'), b: g('z', 'x', 'e2e4 a7a6 e4e5 d7d5 e5d6 c7d6', { end: 1e12 + 1 }), c: { kind: 'real', status: 'done', w: 'x', b: 'y', res: '1-0', end: 1e12 + 2 },
+    d: g('x', 'y', 'f2f3 e7e5 g2g4 d8h4', { res: '0-1', why: 'matt', end: 1e12 + 3 }), s: g('x', 'z', 'e2e4 d7d5 e4d5', { modus: 'bauern', fen: '4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1', end: 1e12 + 4 }) });
+  const x = beute('x', W); assert.deepEqual(x.n, { p: 3, n: 0, b: 0, r: 0, q: 1 }); assert.deepEqual([x.summe, x.punkte, x.partien, x.matt], [4, 12, 4, 0]); assert.deepEqual(x.mit, { p: 3, n: 1 }); assert.deepEqual(x.gegen, { y: 2, z: 2 }); assert.deepEqual(x.beste, { id: 'a', n: 2 });
+  assert.equal(beute('y', W).matt, 1); assert.equal(beute('z', W).n.p, 1); assert.equal(beute('niemand', W).summe, 0);
 });

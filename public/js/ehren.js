@@ -63,15 +63,16 @@ export function turnierStand(t, W) {
   return { tabelle, paare, offen, fertig, sieger: fertig && tabelle[0]?.spiele ? tabelle.filter(q => q.platz === 1).map(q => q.p) : [] };
 }
 
-// ---------- Erfolge ----------
+// ---------- Erfolge und Beute ----------
 const MAT = { p: 1, n: 3, b: 3, r: 5, q: 9 }, partieInfo = new Map();
 function info(id, g) {
   if (partieInfo.get(id)?.moves === g.moves) return partieInfo.get(id);
-  const r = { moves: g.moves, matt: null, klein: {}, ep: {}, zweiD: {}, mat: 0 }; // mat: Material Weiß minus Schwarz am Ende
+  const r = { moves: g.moves, matt: null, klein: {}, ep: {}, zweiD: {}, mat: 0, schlag: [] }; // mat: Material Weiß minus Schwarz am Ende
   try {
-    const c = new Chess(); let z;
+    const c = new Chess(g.fen || undefined); let z;
     for (const u of (g.moves || '').split(' ').filter(Boolean)) {
       z = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+      if (z.captured) r.schlag.push([z.color, z.captured, z.piece]);
       if (z.promotion && z.promotion !== 'q') r.klein[z.color] = true; if (z.flags.includes('e')) r.ep[z.color] = true;
       if (z.promotion === 'q' && c.fen().split(' ')[0].split(z.color === 'w' ? 'Q' : 'q').length > 2) r.zweiD[z.color] = true;
     }
@@ -139,6 +140,17 @@ export const ERFOLGE = {
   narr: ['Kalt erwischt', 'In unter 8 Zügen mattgesetzt worden', 1, 'p', true],
   frieden: ['Friedensvertrag', 'Ein Remis vereinbart', 1, 'b', true],
 };
+// Was jemand in beendeten Online-Partien geschlagen hat, Spaßpartien zählen mit, Partien gegen den Bot nicht
+export function beute(p, W) {
+  const r = { n: { p: 0, n: 0, b: 0, r: 0, q: 0 }, mit: {}, gegen: {}, summe: 0, punkte: 0, matt: 0, partien: 0, beste: null };
+  for (const [id, g] of [...W.liste, ...W.spass || []]) if (g.kind === 'online' && (g.w === p || g.b === p)) {
+    const f = g.w === p ? 'w' : 'b', gegner = f === 'w' ? g.b : g.w, l = info(id, g).schlag.filter(x => x[0] === f); r.partien++;
+    if (g.why === 'matt' && !g.art && g.res === (f === 'w' ? '1-0' : '0-1')) r.matt++;
+    for (const [, was, womit] of l) { r.n[was]++; r.summe++; r.punkte += MAT[was]; r.mit[womit] = (r.mit[womit] || 0) + 1; r.gegen[gegner] = (r.gegen[gegner] || 0) + 1; }
+    if (l.length && l.length > (r.beste?.n || 0)) r.beste = { id, n: l.length };
+  }
+  return r;
+}
 // { hat: Set, stand: { Kürzel: [erreicht, nötig] } }; titelArten: 'monat' und 'turnier', falls gewonnen
 export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelArten = [], gold = 0) {
   const hat = new Set(), gegen = {}, tage = {}; let n = 0, siege = 0, folge = 0, bestF = 0, pech = 0, hand = 0, schwarz = 0, bestTag = 0, verloren = 0;

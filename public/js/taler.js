@@ -31,8 +31,10 @@ export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], 
 export const TROST = { 'bild-tropf': 3, 'titel-steh': 10, 'rahmen-pflaster': 20 };
 // Orden: [Name, Preis, Zeichen, wofür]. Man bekommt sie nur von anderen, auch mehrmals.
 export const ORDEN = { kaffee: ['Kaffeeheld', 30, '☕', 'Hält alle wach'], kuchen: ['Kuchenspende', 30, '🍰', 'Denkt an die anderen'], retter: ['Retter in der Not', 50, '🛟', 'Ist eingesprungen'], fair: ['Fairer Gegner', 30, '🤝', 'Gewinnt und verliert mit Anstand'], lehrer: ['Guter Lehrer', 40, '🎓', 'Hat jemandem etwas beigebracht'], stimmung: ['Stimmungskanone', 40, '😂', 'Bringt alle zum Lachen'], nerven: ['Nerven aus Stahl', 50, '💪', 'Bleibt immer ruhig'], hirn: ['Geniestreich', 50, '🧠', 'Für einen richtig starken Zug'], schnecke: ['Schneckenorden', 20, '🐌', 'Braucht für jeden Zug eine Ewigkeit'], loeffel: ['Holzlöffel', 20, '🥄', 'Hat tapfer verloren'] };
+// Extras fürs Profil: [Name, Preis, was es macht]
+export const EXTRAS = { zaehler: ['Beutezähler', 120, 'Zeigt auf deinem Profil, wie viele Bauern, Springer, Läufer, Türme und Damen du schon geschlagen hast. Alle bisherigen Online-Partien zählen mit.'] };
 export const NUR_GABE = new Set(['bild-sonne', 'bild-blume', 'bild-zicke', 'rahmen-herz', 'titel-liebling', 'titel-held', 'titel-ehre', ...Object.keys(ORDEN).map(k => `orden-${k}`)]);
-export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], orden: ['Nur als Geschenk', ORDEN] };
+export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], extra: ['Extras', EXTRAS], orden: ['Nur als Geschenk', ORDEN] };
 
 export const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1][x]?.[1] ?? 0; };
 // bekommen: Menge der geschenkten Waren, siehe gaben()
@@ -44,7 +46,7 @@ export function besitzt(t, regal, k, bekommen) {
 // Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht. gold: Kürzel der einzelnen Figuren
 export function traegt(t, bekommen) {
   const an = t?.an || {}, ok = r => besitzt(t, r, an[r], bekommen) ? an[r] : null;
-  return { bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), gold: Object.keys(GOLD).filter(k => (an.gold?.[k] ?? an.gold?.[k[0]]) && besitzt(t, 'gold', k, bekommen)) };
+  return { bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), extra: ok('extra'), gold: Object.keys(GOLD).filter(k => (an.gold?.[k] ?? an.gold?.[k[0]]) && besitzt(t, 'gold', k, bekommen)) };
 }
 export const goldZahl = (t, bekommen) => Object.keys(GOLD).filter(k => besitzt(t, 'gold', k, bekommen)).length;
 // Felder, auf denen nach diesen Zügen goldene Figuren stehen. gold: { w: Kürzel, b: Kürzel }
