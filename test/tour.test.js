@@ -9,5 +9,5 @@ test('Begrüßung passt zu Uhrzeit und Stand', () => {
 });
 test('Letzter Schritt nennt das Nächstliegende', () => {
   assert.equal(schluss({ ...x, ruf: 'Alex', dran: 1 }).a, 'spielen'); assert.equal(schluss({ ...x, leute: 0 }).a, 'einladen'); assert.equal(schluss({ ...x, platz: 3, vor: 'Jule' }).v, 'vor');
-  assert.equal(schluss({ ...x, platz: 1 }).v, '*'); assert.equal(schritte(x).length, 6); assert.equal(schritte({ ...x, admin: true })[4].liste.length, 6);
+  assert.equal(schluss({ ...x, platz: 1 }).v, '*'); assert.equal(schritte(x).length, 6); assert.equal(schritte({ ...x, admin: true })[4].liste.length, 7);
 });

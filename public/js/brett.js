@@ -1,7 +1,7 @@
 // Schachbrett: Antippen oder Ziehen, zeigt erlaubte Felder, letzten Zug und Schach.
 const FELD = (i, flip) => { const r = flip ? i >> 3 : 7 - (i >> 3), f = flip ? 7 - (i & 7) : i & 7; return 'abcdefgh'[f] + (r + 1); };
 const NAMEN = { k: 'König', q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer', p: 'Bauer' };
-export const figur = (c, p) => `<svg class="fig" viewBox="0 0 40 40" aria-hidden="true"><use href="#${c}${p}"/></svg>`;
+export const figur = (c, p, gold) => `<svg class="fig${gold ? ` gold-${c}` : ''}" viewBox="0 0 40 40" aria-hidden="true"><use href="#${c}${p}"/></svg>`;
 
 export function ausFen(fen) {
   const m = {};
@@ -36,7 +36,7 @@ export function brett(el, onZug, fx) {
       b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && 'letzt', f === wahl && 'wahl', p && st.schach === p && 'schach', st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
         zs.some(z => z.to === f) && (p ? 'schlag' : 'ziel'), ziele(f).length && 'kann'].filter(Boolean).join(' ');
       b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}` : ''));
-      const html = (p ? figur(p[0], p[1]) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
+      const html = (p ? figur(p[0], p[1], st.gold?.[p[0]]?.includes(p[1])) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
       if (b._h !== html) { b.innerHTML = html; b._h = html; }
     });
   }

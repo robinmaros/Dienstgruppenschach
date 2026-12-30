@@ -129,3 +129,10 @@ export function symbole(satz, v = '') {
   for (const f of 'wb') for (const k of 'kqrbnp') r += `<symbol id="${v}${f}${k}" viewBox="0 0 40 40" overflow="visible">${s.bild ? `<image href="${bild(`${satz}-${f}${k}`)}" width="40" height="40"/>` : s.form[k]({ ...s[f], dk: f === 'b' })}</symbol>`;
   return r;
 }
+// Eine einzelne Figur als eigenständiges Bild, für Profilbilder
+const einzel = new Map();
+export function figurBild(satz, k) {
+  const key = satz + k; if (einzel.has(key)) return einzel.get(key);
+  const innen = SAETZE[satz].form[k[1]]({ ...SAETZE[satz][k[0]], dk: k[0] === 'b' });
+  const u = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">${innen}</svg>`); einzel.set(key, u); return u;
+}

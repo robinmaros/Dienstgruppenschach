@@ -1,0 +1,87 @@
+// Taler: Spielgeld ohne Gegenwert. Das Guthaben wird nie gespeichert, sondern aus Partien, Thron, Erfolgen und Ausgaben berechnet.
+// Gespeichert wird nur, was jemand gekauft, angelegt, ausgesetzt oder gewettet hat, jeweils unter players/<eigene pid>/taler.
+import { ERFOLGE } from './ehren.js';
+import { erwartung } from './elo.js';
+
+export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 } };
+const PAAR_AM_TAG = 3, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
+export const KOPF_FRIST = 30 * 864e5, KOPF_MIN = 10, KOPF_MAX = 200, WETT_ZUEGE = 10, WETT_MAX = 50, QUOTE_MAX = 4;
+const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
+
+// ---------- Laden ----------
+// Profilbild: [Name, Preis, Figurensatz, Figur, Hintergrund]
+export const BILDER = {
+  frischling: ['Frischling', 40, 'blaulicht', 'wp', '#9cc7f0'], hund: ['Diensthund', 100, 'blaulicht', 'wb', '#ffd98a'], streife: ['Auf Streife', 90, 'blaulicht', 'wq', '#bfe3c8'], motorrad: ['Motorradstreife', 120, 'blaulicht', 'wn', '#ffc2a1'], chef: ['Der Chef', 150, 'blaulicht', 'wk', '#f3cf6b'], wache: ['Die Wache', 60, 'blaulicht', 'wr', '#cfd8ea'],
+  ganove: ['Ganove', 40, 'blaulicht', 'bp', '#f0b8a8'], hacker: ['Hacker', 80, 'blaulicht', 'bb', '#1f5c46'], flucht: ['Fluchtwagen', 90, 'blaulicht', 'bn', '#c9d4dd'], diebin: ['Juwelendiebin', 100, 'blaulicht', 'bq', '#b9a6e8'], pate: ['Der Pate', 150, 'blaulicht', 'bk', '#d98f7a'], tresor: ['Tresor', 60, 'blaulicht', 'br', '#e8d9a8'],
+  eule: ['Nachteule', 80, 'zauber', 'wb', '#4a4f9c'], hut: ['Zauberhut', 70, 'zauber', 'bk', '#f0d48a'], einhorn: ['Einhorn', 90, 'zauber', 'bn', '#f7c6da'], trank: ['Heiltrank', 40, 'zauber', 'wp', '#8fc9b4'], weiser: ['Alter Weiser', 100, 'gefaehrten', 'wb', '#8fb58a'], wanderer: ['Wanderer', 40, 'gefaehrten', 'wp', '#d9b98a'],
+  helm: ['Finsterer Helm', 150, 'galaxis', 'bk', '#e06a5a'], kapuze: ['Rote Klinge', 100, 'galaxis', 'bb', '#c9cfd8'], droide: ['Blechkumpel', 60, 'galaxis', 'wp', '#7db4e0'], jaeger: ['Raumjäger', 80, 'galaxis', 'wn', '#26304f'],
+  waldgeist: ['Waldgeist', 80, 'wald', 'wk', '#8cc48a'], spross: ['Sprössling', 40, 'wald', 'wp', '#c5dd8f'], pilz: ['Glückspilz', 60, 'wald', 'wb', '#e8a08a'], hirsch: ['Platzhirsch', 80, 'wald', 'wn', '#7fa89a'],
+  fuchs: ['Fuchsmaske', 110, 'klinge', 'wb', '#e8a24a'], daemon: ['Dämon', 150, 'klinge', 'bk', '#f2a5a0'], klinge: ['Schwertkämpfer', 120, 'klinge', 'wk', '#a5d3e8'], schaedel: ['Totenmaske', 110, 'klinge', 'bb', '#a8c39a'], ronin: ['Ronin', 60, 'klinge', 'wp', '#d8c7a0'],
+  prinz: ['Nachtprinz', 90, 'anime', 'bk', '#ffe08a'], prinzessin: ['Prinzessin', 90, 'anime', 'wq', '#ff9fbd'], ninja: ['Ninja', 80, 'anime', 'bb', '#9fe0e0'], schleim: ['Schleimi', 40, 'anime', 'bp', '#d9c8ff'],
+};
+// Rahmen: [Name, Preis], Aussehen in style.css (.ra-…)
+export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['Eis', 140], gold: ['Gold', 180], blaulicht: ['Blaulicht', 220], feuer: ['Feuer', 220], regenbogen: ['Regenbogen', 260] };
+export const GOLD = { p: ['Goldene Bauern', 250], n: ['Goldene Springer', 150], b: ['Goldene Läufer', 150], r: ['Goldene Türme', 180], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
+export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250] };
+export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', GOLD], titel: ['Titel', TITEL] };
+
+const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1][x]?.[1] ?? 0; };
+export const besitzt = (t, regal, k) => !!t?.kauf?.[`${regal}-${k}`] && !!REGALE[regal][1][k];
+// Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht
+export function traegt(t) {
+  const an = t?.an || {}, ok = r => besitzt(t, r, an[r]) ? an[r] : null;
+  return { bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), gold: Object.keys(an.gold || {}).filter(k => an.gold[k] && besitzt(t, 'gold', k)) };
+}
+
+// ---------- Kopfgeld ----------
+// Es kassiert, wer die Person als Erstes in einer gewerteten Partie schlägt, nur nicht wer es ausgesetzt hat. Nach 30 Tagen geht es zurück.
+export function kopfgelder(players, W, jetzt) {
+  const r = [];
+  for (const [von, s] of Object.entries(players || {})) for (const [id, k] of Object.entries(s.taler?.kopf || {})) {
+    if (!(k?.n > 0) || !players[k.auf] || k.auf === von) continue;
+    const bis = k.ts + KOPF_FRIST, f = W.liste.find(([, g]) => { if (g.end <= k.ts || g.end > bis || g.res === '1/2-1/2') return false; const [s_, v] = g.res === '1-0' ? [g.w, g.b] : [g.b, g.w]; return v === k.auf && s_ !== von; });
+    const wer = f ? f[1].res === '1-0' ? f[1].w : f[1].b : null;
+    r.push({ id, von, auf: k.auf, n: k.n, ts: k.ts, bis, wer, partie: f?.[0] ?? null, stand: wer ? 'kassiert' : jetzt > bis ? 'verfallen' : 'offen' });
+  }
+  return r.sort((a, b) => b.ts - a.ts);
+}
+// ---------- Wetten ----------
+export const quote = (elo, gegen) => Math.min(QUOTE_MAX, Math.max(1.1, Math.round(9.5 / erwartung(elo, gegen)) / 10));
+export const wettbar = g => g?.status === 'live' && g.kind === 'online' && !g.modus && g.n < WETT_ZUEGE;
+// Remis oder gelöschte Partie: Einsatz zurück
+export function wetten(players, games) {
+  const r = [];
+  for (const [von, s] of Object.entries(players || {})) for (const [id, x] of Object.entries(s.taler?.wette || {})) {
+    if (!(x?.n > 0)) continue;
+    const g = games?.[id], n = Math.min(x.n, WETT_MAX), q = Math.min(QUOTE_MAX, Math.max(1, x.q || 1)), basis = { id, von, auf: x.auf, n, q, ts: x.ts };
+    if (!g || g.w === von || g.b === von || (g.w !== x.auf && g.b !== x.auf) || !(x.bei < WETT_ZUEGE) || g.modus) r.push({ ...basis, stand: 'zurueck', aus: n });
+    else if (g.status !== 'done') r.push({ ...basis, stand: 'offen', aus: 0 });
+    else if (g.res === '1/2-1/2') r.push({ ...basis, stand: 'zurueck', aus: n });
+    else { const ja = (g.res === '1-0' ? g.w : g.b) === x.auf; r.push({ ...basis, stand: ja ? 'gewonnen' : 'verloren', aus: ja ? Math.round(n * q) : 0 }); }
+  }
+  return r;
+}
+
+// ---------- Guthaben ----------
+// hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
+export function konto(p, { players, games, W, L, hat, pokale, jetzt }) {
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0 }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
+  const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
+  for (const [id, g] of W.liste) if (mit(g)) {
+    const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;
+    if (tage[t] > PARTIEN_AM_TAG || paare[k] > PAAR_AM_TAG) continue;
+    ein.partien += partie[id] = LOHN.partie + (siegt(g) ? LOHN.sieg : 0);
+  }
+  for (const [id, g] of W.spass || []) if (mit(g)) { const t = TAG.format(g.end); if ((spassT[t] = (spassT[t] || 0) + 1) <= SPASS_AM_TAG) ein.spass += partie[id] = siegt(g) ? LOHN.spassSieg : LOHN.spass; }
+  for (const x of L.thron) if (x.p === p) {
+    ein.thron += Math.max(0, Math.floor(((x.bis ?? jetzt) - x.von) / 864e5)) * LOHN.throntag;
+    const t = TAG.format(x.von); if (x.id && !thronT.has(t)) { thronT.add(t); ein.thron += LOHN.thron; partie[x.id] = (partie[x.id] || 0) + LOHN.thron; }
+  }
+  for (const k of hat) if (ERFOLGE[k]) ein.erfolge += LOHN.erfolg[ERFOLGE[k][2]];
+  let aus = 0; const t = players[p]?.taler;
+  for (const k of Object.keys(t?.kauf || {})) aus += preisVon(k);
+  for (const k of kopfgelder(players, W, jetzt)) { if (k.von === p && k.stand !== 'verfallen') aus += k.n; if (k.wer === p) { ein.kopf += k.n; partie[k.partie] = (partie[k.partie] || 0) + k.n; } }
+  for (const x of wetten(players, games)) if (x.von === p) { const d = x.aus - x.n; if (d > 0) ein.wetten += d; else aus -= d; }
+  const summe = Object.values(ein).reduce((a, b) => a + b, 0);
+  return { ein, summe, aus, stand: Math.max(0, summe - aus), partie };
+}

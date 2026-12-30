@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { berechne } from '../public/js/elo.js';
+import { leiter } from '../public/js/ehren.js';
+import { SAETZE } from '../public/js/figuren.js';
+import { konto, kopfgelder, wetten, quote, wettbar, traegt, BILDER, KOPF_FRIST } from '../public/js/taler.js';
+
+const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
+const rechne = (p, players, games, jetzt = T + 2 * H, hat = [], pokale = 0) => { const W = berechne(games); return konto(p, { players, games, W, L: leiter(W, jetzt), hat, pokale, jetzt }); };
+const P = (o = {}) => ({ a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' }, ...o });
+
+test('Verdienst aus Partien, Thron, Erfolgen und Pokalen', () => {
+  const k = rechne('a', P(), { x: g('a', 'b', '1-0', T) }, T + 50 * H, ['p1', 'thron', 'gibtsnicht'], 1);
+  assert.equal(k.ein.partien, 20); assert.equal(k.ein.thron, 50 + 2 * 5); assert.equal(k.ein.pokale, 100); assert.ok(k.ein.erfolge >= 20); assert.equal(k.partie.x, 70); assert.equal(k.stand, k.summe);
+  assert.equal(rechne('b', P(), { x: g('a', 'b', '1-0', T) }).stand, 5);
+});
+test('Tagesgrenzen gegen Farmen', () => {
+  const G = {}; for (let i = 0; i < 6; i++) G['r' + i] = g('a', 'b', '0-1', T + i); for (let i = 0; i < 5; i++) G['s' + i] = g('a', 'b', '1-0', T + i, { modus: 'nebel' });
+  const k = rechne('a', P(), G); assert.equal(k.ein.partien, 15); assert.equal(k.ein.spass, 15);
+  G.morgen = g('a', 'b', '0-1', T + 24 * H); assert.equal(rechne('a', P(), G, T + 30 * H).ein.partien, 20);
+});
+test('Kopfgeld: Erster kassiert, nicht der Aussetzer, danach Frist und Rückgabe', () => {
+  const pl = P({ c: { name: 'C', taler: { kopf: { k: { auf: 'a', n: 50, ts: T } } } } }), G = { vorher: g('b', 'a', '1-0', T - H), eigen: g('c', 'a', '1-0', T + 1), spass: g('b', 'a', '1-0', T + 2, { modus: 'nebel' }), remis: g('b', 'a', '1/2-1/2', T + 3) };
+  const l = (j = T + H) => kopfgelder(pl, berechne(G), j)[0];
+  assert.equal(l().stand, 'offen'); assert.equal(l(T + KOPF_FRIST + 1).stand, 'verfallen');
+  assert.equal(rechne('c', pl, G, T + H).aus, 50); assert.equal(rechne('c', pl, G, T + KOPF_FRIST + 1).aus, 0);
+  G.hol = g('a', 'b', '0-1', T + 4); G.spaeter = g('a', 'b', '0-1', T + 5);
+  assert.deepEqual([l().wer, l().partie, l(T + 2 * KOPF_FRIST).stand], ['b', 'hol', 'kassiert']); assert.equal(rechne('b', pl, G, T + H).ein.kopf, 50); assert.equal(rechne('a', pl, G, T + H).ein.kopf, 0);
+  assert.equal(kopfgelder({ a: { taler: { kopf: { k: { auf: 'a', n: 9, ts: 1 }, m: { auf: 'weg', n: 9, ts: 1 }, z: { auf: 'b', n: -5, ts: 1 } } } }, b: {} }, berechne({}), 2).length, 0);
+});
+test('Wetten: Gewinn, Verlust, Remis, offen und ungültig', () => {
+  const pl = P({ c: { taler: { wette: { x: { auf: 'a', n: 10, q: 1.9, bei: 2, ts: T } } } } }), stand = (gg, w) => wetten(w || pl, { x: gg })[0];
+  assert.deepEqual([stand(g('a', 'b', '1-0', T)).aus, stand(g('a', 'b', '0-1', T)).stand, stand(g('a', 'b', '1/2-1/2', T)).aus, stand(undefined).stand, stand({ ...g('a', 'b', null, T), status: 'live' }).stand], [19, 'verloren', 10, 'zurueck', 'offen']);
+  assert.equal(rechne('c', pl, { x: g('a', 'b', '1-0', T) }).ein.wetten, 9); assert.equal(rechne('c', pl, { x: g('a', 'b', '0-1', T) }).aus, 10);
+  const boese = { c: { taler: { wette: { x: { auf: 'a', n: 9999, q: 100, bei: 2 } } } } }; assert.equal(stand(g('a', 'b', '1-0', T), boese).aus, 200);
+  boese.c.taler.wette.x.bei = 40; assert.equal(stand(g('a', 'b', '1-0', T), boese).stand, 'zurueck');
+  assert.equal(quote(1200, 1200), 1.9); assert.ok(quote(1000, 1400) > quote(1400, 1000)); assert.equal(quote(2400, 1000), 1.1); assert.equal(quote(1000, 2400), 4);
+  assert.ok(wettbar({ status: 'live', kind: 'online', n: 9 })); assert.ok(!wettbar({ status: 'live', kind: 'online', n: 10 })); assert.ok(!wettbar({ status: 'live', kind: 'online', n: 0, modus: 'nebel' }));
+});
+test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gibt es', () => {
+  const t = { kauf: { 'bild-hund': 1, 'gold-k': 1 }, an: { bild: 'hund', rahmen: 'gold', gold: { k: true, q: true } } };
+  assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, gold: ['k'] }); assert.deepEqual(traegt(undefined).gold, []);
+  assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
+  for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && preis > 0 && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
+});

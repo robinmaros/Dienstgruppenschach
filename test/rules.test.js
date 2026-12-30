@@ -102,6 +102,10 @@ test('Regeln', async t => {
     await b.up({ 'games/m': { ...s, moves: 'd3d4', n: 1, turn: 'cem', last: TS(), status: 'done', why: 'matt', art: 'huegel', res: '1-0', end: TS() } });
     assert.equal((await a.get('games/m')).art, 'huegel');
   });
+  await t.test('Taler: nur jeder für sich selbst', async () => {
+    await b.up({ 'players/ben/taler/kauf/bild-hund': TS(), 'players/ben/taler/an/bild': 'hund', 'players/ben/taler/kopf/k': { auf: 'anna', n: 50, ts: TS() }, 'players/ben/taler/wette/m': { auf: 'cem', n: 5, q: 1.9, bei: 1, ts: TS() } });
+    assert.equal((await a.get('players/ben/taler')).an.bild, 'hund'); await nein(c.up({ 'players/ben/taler/kopf/k': null }), 'fremdes Kopfgeld löschen'); await nein(c.up({ 'players/ben/taler/an/bild': null }), 'fremdes Bild ändern');
+  });
   await t.test('PIN zurücksetzen', async () => {
     await a.up({ 'pins/ben': null }); await nein(b.up({ 'players/ben/name': 'Ben' }), 'alte Sitzung gilt weiter');
     await b.up({ 'pins/ben': P('7') }); await b.up({ ['sessions/' + b.uid]: { pid: 'ben', pin: P('7') } });
