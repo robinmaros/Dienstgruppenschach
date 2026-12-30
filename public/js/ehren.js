@@ -65,13 +65,14 @@ export function turnierStand(t, W) {
 
 // ---------- Erfolge und Beute ----------
 const MAT = { p: 1, n: 3, b: 3, r: 5, q: 9 }, partieInfo = new Map();
-function info(id, g) {
-  if (partieInfo.get(id)?.moves === g.moves) return partieInfo.get(id);
-  const r = { moves: g.moves, matt: null, klein: {}, ep: {}, zweiD: {}, mat: 0, schlag: [] }; // mat: Material Weiß minus Schwarz am Ende
+export function info(id, g) {
+  const da = partieInfo.get(id); if (da && da.moves === g.moves) return da;
+  const r = { moves: g.moves, matt: null, klein: {}, ep: {}, zweiD: {}, mat: 0, schlag: [], schach: { w: 0, b: 0 }, roch: {}, um: {} }; // mat: Material Weiß minus Schwarz am Ende
   try {
     const c = new Chess(g.fen || undefined); let z;
     for (const u of (g.moves || '').split(' ').filter(Boolean)) {
       z = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+      if (/[+#]$/.test(z.san)) r.schach[z.color]++; if (/[kq]/.test(z.flags)) r.roch[z.color] = true; if (z.promotion) r.um[z.color] = true;
       if (z.captured) r.schlag.push([z.color, z.captured, z.piece]);
       if (z.promotion && z.promotion !== 'q') r.klein[z.color] = true; if (z.flags.includes('e')) r.ep[z.color] = true;
       if (z.promotion === 'q' && c.fen().split(' ')[0].split(z.color === 'w' ? 'Q' : 'q').length > 2) r.zweiD[z.color] = true;

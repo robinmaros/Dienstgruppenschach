@@ -4,6 +4,7 @@ import { Chess } from '../public/vendor/chess.js';
 import { berechne } from '../public/js/elo.js';
 import { leiter } from '../public/js/ehren.js';
 import { SAETZE } from '../public/js/figuren.js';
+import { SAISONBILDER } from '../public/js/saisonbilder.js';
 import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, GOLD, goldFelder, goldZahl, rueckgabe, BILDER, KOPF_FRIST } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
@@ -42,7 +43,7 @@ test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gi
   const t = { kauf: { 'bild-hund': 1, 'gold-k': 1 }, an: { bild: 'hund', rahmen: 'gold', gold: { k: true, q: true } } };
   assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, extra: null, gold: ['ke'] }); assert.deepEqual(traegt(undefined).gold, []);
   assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
-  for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && (preis > 0 || `bild-${k}` in TROST) && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
+  for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && (preis > 0 || `bild-${k}` in TROST) && (satz === 'saison' ? SAISONBILDER.includes(f) : SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0])), k);
 });
 test('Geschenke zählen nur vom Verwalter und höchstens 200', () => {
   const t = (an, n) => ({ taler: { geschenk: { x: { an, n, grund: 'Kuchen', ts: 1 } } } }), pl = { a: { name: 'A', ...t('b', 50) }, b: { name: 'B', ...t('b', 100) } };

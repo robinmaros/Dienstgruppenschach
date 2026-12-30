@@ -18,15 +18,19 @@ export const BILDER = {
   waldgeist: ['Waldgeist', 80, 'wald', 'wk', '#8cc48a'], spross: ['Sprössling', 40, 'wald', 'wp', '#c5dd8f'], pilz: ['Glückspilz', 60, 'wald', 'wb', '#e8a08a'], hirsch: ['Platzhirsch', 80, 'wald', 'wn', '#7fa89a'],
   fuchs: ['Fuchsmaske', 110, 'klinge', 'wb', '#e8a24a'], daemon: ['Dämon', 150, 'klinge', 'bk', '#f2a5a0'], klinge: ['Schwertkämpfer', 120, 'klinge', 'wk', '#a5d3e8'], schaedel: ['Totenmaske', 110, 'klinge', 'bb', '#a8c39a'], ronin: ['Ronin', 60, 'klinge', 'wp', '#d8c7a0'],
   prinz: ['Nachtprinz', 90, 'anime', 'bk', '#ffe08a'], prinzessin: ['Prinzessin', 90, 'anime', 'wq', '#ff9fbd'], ninja: ['Ninja', 80, 'anime', 'bb', '#9fe0e0'], schleim: ['Schleimi', 40, 'anime', 'bp', '#d9c8ff'],
+  // Aus dem Dienstpass, Preise für später im Laden
+  schneemann: ['Schneemann', 160, 'saison', 'schneemann', '#8fc4ee'], pinguin: ['Pinguin', 160, 'saison', 'pinguin', '#cfe9fb'], eisbaer: ['Eisbär', 220, 'saison', 'eisbaer', '#6aa9d8'], elch: ['Elch', 220, 'saison', 'elch', '#d3ecdf'],
+  krapfen: ['Krapfen', 160, 'saison', 'krapfen', '#ffd0e0'], clown: ['Clown', 160, 'saison', 'clown', '#ffe58a'], hofnarr: ['Hofnarr', 220, 'saison', 'hofnarr', '#c8f0d0'], maske: ['Maskenball', 220, 'saison', 'maske', '#f5d9a0'],
+  kueken: ['Küken', 160, 'saison', 'kueken', '#b9e3a0'], frosch: ['Froschkönig', 160, 'saison', 'frosch', '#bfe6f5'], biene: ['Fleißige Biene', 220, 'saison', 'biene', '#c9ec9f'], hase: ['Hase', 220, 'saison', 'hase', '#a8d88c'],
   sonne: ['Sonnenschein', 90, 'anime', 'wk', '#ffd75e'], blume: ['Blumenkind', 70, 'wald', 'wq', '#f5b8c8'], tropf: ['Tapferer Tropf', 0, 'anime', 'wp', '#a9d8f5'], zicke: ['Drama-Queen', 80, 'klinge', 'bq', '#c9a0e8'],
 };
 // Rahmen: [Name, Preis], Aussehen in style.css (.ra-…)
-export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['Eis', 140], gold: ['Gold', 180], blaulicht: ['Blaulicht', 220], feuer: ['Feuer', 220], regenbogen: ['Regenbogen', 260], herz: ['Herz', 150], pflaster: ['Pflaster', 0] };
+export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['Eis', 140], gold: ['Gold', 180], blaulicht: ['Blaulicht', 220], feuer: ['Feuer', 220], regenbogen: ['Regenbogen', 260], herz: ['Herz', 150], frost: ['Frost', 400], konfetti: ['Konfetti', 400], bluete: ['Blütenkranz', 400], pflaster: ['Pflaster', 0] };
 // Goldene Figuren gibt es einzeln, Kürzel: Figur und Startlinie. SATZ sind die früheren ganzen Sätze, die behält, wer sie hat.
 const REIHE = 'rnbqkbnr', WIE = { p: ['Goldener Bauer', 35], n: ['Goldener Springer', 80], b: ['Goldener Läufer', 80], r: ['Goldener Turm', 95], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
 export const GOLD = Object.fromEntries([...'abcdefgh'].flatMap((l, i) => [['p' + l, 'p', l + 2], [REIHE[i] + l, REIHE[i], l + 1]]).map(([k, f, feld]) => [k, [`${WIE[f][0]} ${feld}`, WIE[f][1]]]));
 export const SATZ = { p: ['Goldene Bauern', 250], n: ['Goldene Springer', 150], b: ['Goldene Läufer', 150], r: ['Goldene Türme', 180], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
-export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150], steh: ['Stehaufmännchen', 0] };
+export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150], steh: ['Stehaufmännchen', 0], streu: ['Streudienst', 140], kaltstart: ['Eiskalt am Zug', 200], konfetti: ['Konfettibeauftragt', 140], oberjeck: ['Oberjeck', 200], putz: ['Putzkolonne', 140], bluete: ['Voll aufgeblüht', 200] };
 // Trostpreise: gibt es ab so vielen Niederlagen, nicht zu kaufen und nicht zu verschenken
 export const TROST = { 'bild-tropf': 3, 'titel-steh': 10, 'rahmen-pflaster': 20 };
 // Orden: [Name, Preis, Zeichen, wofür]. Man bekommt sie nur von anderen, auch mehrmals.
@@ -137,8 +141,8 @@ export function trost(p, W) {
 
 // ---------- Guthaben ----------
 // hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
-export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin }) {
-  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
+export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass }) {
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
   const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
   for (const [id, g] of W.liste) if (mit(g)) {
     const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;
@@ -152,7 +156,7 @@ export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin }) {
     const t = TAG.format(x.von); if (x.id && !thronT.has(t)) { thronT.add(t); ein.thron += LOHN.thron; partie[x.id] = (partie[x.id] || 0) + LOHN.thron; }
   }
   for (const k of hat) if (ERFOLGE[k]) ein.erfolge += LOHN.erfolg[ERFOLGE[k][2]];
-  let aus = 0; const t = players[p]?.taler;
+  let aus = pass?.aus || 0; const t = players[p]?.taler;
   for (const x of gaben(players)) { if (x.von === p) aus += x.n; if (x.an === p && !x.ware) ein.geschenke += x.n; }
   for (const k of Object.keys(t?.kauf || {})) aus += preisVon(k);
   for (const z of Object.values(t?.zurueck || {})) if (z?.w?.startsWith('gold-')) aus += preisVon(z.w) - zurueckWert(z.w);

@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [22, '2026-12-30T17:38Z', 'Der Dienstpass', ['Ab dem 1. Januar gibt es jeden Monat eine neue Saison mit 20 Stufen. Los geht es mit „Winterdienst“.', 'Punkte bekommst du für jede Partie, auch wenn du verlierst. Drei Aufgaben pro Woche bringen Extrapunkte.', 'Zu gewinnen gibt es Taler, neue Bilder, Titel und Rahmen. Mit der Goldspur für 200 Taler bekommst du noch mehr.', 'Du findest ihn oben auf der Seite „Spielen“ und kannst dir alles schon ansehen.']],
   [21, '2026-12-30T16:47Z', 'Beutezähler', ['Neu im Laden unter „Extras“: Der Beutezähler zeigt auf deinem Profil, wie viele Bauern, Damen und andere Figuren du schon geschlagen hast.', 'Alle bisherigen Online-Partien zählen mit. Du kannst ihn auch verschenken.']],
   [20, '2026-12-30T16:36Z', 'Geschlagene Figuren', ['Unter jedem Namen siehst du jetzt, was schon geschlagen wurde und wer nach Punkten vorne liegt.', 'Tippe darauf, dann siehst du, was welche Figur wert ist.']],
   [19, '2026-12-30T16:28Z', 'Schutz vor ungewollten Zügen', ['Der Bildschirm bleibt an, solange du in deiner Partie bist.', 'Ziehst du direkt nach dem Entsperren oder nach einer langen Pause, fragt die App vorher nach.', 'Du willst jeden Zug bestätigen? Das schaltest du im Profil unter „Züge bestätigen“ ein.']],

@@ -13,6 +13,7 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
 - **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 56 Erfolge in Bronze, Silber und Gold (`public/js/ehren.js`)
 - **Spaßpartien** ohne Wertung: Chaos, Bauernschlacht, Vorgabe, Nebel, König des Hügels, Drei Schachs, Joker (`public/js/modi.js`)
+- **Dienstpass**: jeden Monat eine Saison mit 20 Stufen, Wochenaufgaben und einer Goldspur gegen Taler. Themen stehen in `public/js/pass.js`, Bilder in `public/js/saisonbilder.js`
 - **Taler** (Spielgeld): Laden mit Profilbildern, Rahmen, goldenen Figuren und Titeln, dazu Kopfgelder, Wetten und Geschenke untereinander oder vom Verwalter und Orden, die man nur anderen verleihen kann, und Trostpreise nach Niederlagen, dazu ein Beutezähler fürs Profil (`public/js/taler.js`)
 - **Zuschauen** bei laufenden Partien: alle sehen, wer zuschaut; Zuschauer dürfen reagieren, abschaltbar
 - **Trainer** gegen den Bot: warnt vor groben Fehlern

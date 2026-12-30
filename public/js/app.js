@@ -9,6 +9,8 @@ import * as Pu from './push.js';
 import { schritte } from './tour.js';
 import * as Mo from './modi.js';
 import * as Ta from './taler.js';
+import * as Ps from './pass.js';
+import { saisonBild } from './saisonbilder.js';
 import * as Ne from './neues.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
@@ -42,17 +44,21 @@ const gaben = () => gabenC ??= (l => {
   for (const [p, s] of Object.entries(W.stats)) for (const [w, n] of Object.entries(Ta.TROST)) if (s.n >= n) dazu(p, w); // Trostpreise
   return { l, waren };
 })(Ta.gaben(S.players));
-const an = p => Ta.traegt(S.players[p]?.taler, gaben().waren[p]);
-const hatWare = (p, r, k) => Ta.besitzt(S.players[p]?.taler, r, k, gaben().waren[p]);
+// Der Dienstpass wird für andere nur berechnet, wenn sie etwas daraus tragen oder beschenkt werden sollen
+let passC = {};
+const passVon = p => passC[p] ??= Ps.pass(p, { W, t: S.players[p]?.taler, jetzt: store.now() });
+const warenVon = (p, mitPass) => mitPass ? new Set([...gaben().waren[p] || [], ...passVon(p).waren]) : gaben().waren[p];
+const an = p => { const t = S.players[p]?.taler; return Ta.traegt(t, warenVon(p, ['bild', 'rahmen', 'titel'].some(r => Ps.istSaison(`${r}-${t?.an?.[r]}`)))); };
+const hatWare = (p, r, k) => Ta.besitzt(S.players[p]?.taler, r, k, warenVon(p, Ps.istSaison(`${r}-${k}`)));
 function bildVon(t, p, klasse = '', punkt_ = false) {
-  const b = Ta.BILDER[t.bild]; return `<span class="pb ${klasse}${t.rahmen ? ` ra-${t.rahmen}` : ''}"><span class="pbi"${b ? ` style="background:${b[4]}"` : ''}>${b ? `<img src="${figurBild(b[2], b[3])}" alt="">` : `<b>${esc([...name(p)][0] || '?').toUpperCase()}</b>`}</span>${punkt_ ? punkt(p) : ''}</span>`;
+  const b = Ta.BILDER[t.bild]; return `<span class="pb ${klasse}${t.rahmen ? ` ra-${t.rahmen}` : ''}"><span class="pbi"${b ? ` style="background:${b[4]}"` : ''}>${b ? `<img src="${b[2] === 'saison' ? saisonBild(b[3]) : figurBild(b[2], b[3])}" alt="">` : `<b>${esc([...name(p)][0] || '?').toUpperCase()}</b>`}</span>${punkt_ ? punkt(p) : ''}</span>`;
 }
 const pbild = (p, klasse, punkt_) => bildVon(an(p), p, klasse, punkt_);
 const beiname = p => { const t = an(p).titel; return t ? `<em class="beiname">${Ta.TITEL[t][0]}</em>` : ''; };
 const muenze = '<svg class="muenze" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#b87812"/><circle cx="12" cy="11.4" r="10.4" fill="#f5c542"/><circle cx="12" cy="11.4" r="7.9" fill="none" stroke="#c98a18" stroke-width="1.3"/><path d="M7.4 14.6h9.2l.9-6-3 2L12 6.8 9.500 10.600l-3-2z" fill="#a86a0c"/></svg>';
 const taler = n => `<span class="taler">${muenze}${n}</span>`;
 let kontoC = null; // wird bei jeder Änderung der Daten neu berechnet
-const konto = () => kontoC ??= Ta.konto(ich, { players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now(), admin: S.admin });
+const konto = () => kontoC ??= Ta.konto(ich, { players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now(), admin: S.admin, pass: passVon(ich) });
 const gesucht = () => { const m = {}; for (const k of Ta.kopfgelder(S.players, W, store.now())) if (k.stand === 'offen' && !S.players[k.auf].off) (m[k.auf] ??= { p: k.auf, n: 0, von: [] }, m[k.auf].n += k.n, m[k.auf].von.push(k.von)); return Object.values(m).sort((a, b) => b.n - a.n); };
 const kopfAuf = p => gesucht().find(x => x.p === p)?.n || 0;
 const steckbrief = x => `<a class="steckbrief" href="#spieler-${esc(x.p)}"><span>Gesucht</span>${pbild(x.p, 'gr')}<b>${nm(x.p)}</b>${taler(x.n)}</a>`;
@@ -427,10 +433,10 @@ const akt = {
   // Taler
   regal(k) { regal = k; render(); },
   ware(w) {
-    const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), fehlt = preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n, ab = Ta.TROST[w];
+    const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), zuFrueh = !Ps.kaeuflich(w, store.now()), fehlt = zuFrueh ? 1 : preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n, ab = Ta.TROST[w];
     if (ab && !da) { const f = ab - (W.stats[ich]?.n || 0); return toast(`Trostpreis: gibt es nach ${ab} Niederlagen. Dir ${f === 1 ? 'fehlt noch 1' : `fehlen noch ${f}`}.`); }
     const anlegen = neu => ({ [`players/${ich}/taler/${r === 'gold' ? `an/gold/${k}` : `an/${r}`}`]: r === 'gold' ? neu : neu ? k : null }), zur = r === 'gold' && da ? Ta.rueckgabe(S.players[ich]?.taler, k) : null, satz = zur && zur.length === 6;
-    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : r === 'extra' ? `<p>${Ta.EXTRAS[k][2]}</p>` : ''}<p>${ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
+    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : r === 'extra' ? `<p>${Ta.EXTRAS[k][2]}</p>` : ''}<p>${zuFrueh ? `Aus dem Dienstpass „${Ps.themaVon(w).name}“.${da ? '' : ' Nach der Saison gibt es das auch im Laden.'}` : ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
       ${da ? `<button type="button" class="b voll breit" id="anlegen">${auf ? 'Ablegen' : 'Anlegen'}</button>` : fehlt > 0 || nur ? '' : '<button type="button" class="b voll breit" id="kauf">Für mich kaufen</button>'}${fehlt > 0 || ab ? '' : `<button type="button" class="b breit${nur && !da ? ' voll' : ''}" id="gabe">${r === 'orden' ? 'Orden verleihen' : 'Als Geschenk kaufen'}</button>`}${zur ? `<button type="button" class="b breit" id="zurueck">${satz ? 'Ganzen Satz zurückgeben' : 'Zurückgeben'} für ${Ta.zurueckWert(zur)} Taler</button>` : ''}</div>`);
     if (zur) $('#zurueck').onclick = () => rueck(zur);
     if (da) $('#anlegen').onclick = () => { dlg.close(); tu(anlegen(!auf)); };
@@ -507,6 +513,14 @@ const akt = {
     zeigeDlg(`<div><h2>Was ist welche Figur wert?</h2><ul class="liste werte">${[...'pnbrq'].map(t => `<li>${figur('w', t)}<div>${FIGNAME[t]}</div><b>${WERT[t]} ${WERT[t] === 1 ? 'Punkt' : 'Punkte'}</b></li>`).join('')}<li>${figur('w', 'k')}<div>König</div><b>unbezahlbar</b></li></ul><p>Unter jedem Namen siehst du, was die Person geschlagen hat. „+3“ heißt: Ihre Figuren auf dem Brett sind zusammen 3 Punkte mehr wert.</p><p class="klein">Die Punkte sind nur eine Orientierung. Gewonnen hat, wer mattsetzt.</p><button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
   },
   zumregal(r) { regal = r; location.hash = 'laden'; },
+  goldspur() {
+    const x = passVon(ich).jetzt, m = passVon(ich).monat, th = Ps.thema(m), fehlt = Ps.GOLDPREIS - konto().stand, sofort = Object.entries(th.gold).filter(([st]) => +st <= x.stufe).map(([, y]) => y); if (x.gold || !Ps.laeuft(store.now())) return;
+    const summe = l => l.filter(y => typeof y === 'number').reduce((a, b) => a + b, 0), rest = Ps.restTage(store.now());
+    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild('rahmen', wareTeil(th.gold[20])[1])}</div><h2>Goldspur „${th.name}“</h2><p>Bis Stufe 20 bekommst du 2 Bilder, einen Titel, einen Rahmen und ${summe(Object.values(th.gold))} Taler zurück.</p>
+      <p>${sofort.length ? `Sofort dabei: <b>${[...sofort.filter(y => typeof y === 'string').map(wareName), ...summe(sofort) ? [`${summe(sofort)} Taler`] : []].join(', ')}</b>.` : 'Die erste Belohnung gibt es auf Stufe 1.'}</p>${rest <= 7 ? `<p><b>Achtung, die Saison endet ${rest === 1 ? 'heute' : `in ${rest} Tagen`}.</b> Du bist auf Stufe ${x.stufe}.</p>` : ''}
+      <p>Kostet ${taler(Ps.GOLDPREIS)}, ${fehlt > 0 ? `dir fehlen noch ${taler(fehlt)}.` : `du hast ${taler(konto().stand)}.`} Gilt nur für diese Saison.</p>${fehlt > 0 ? '<button type="button" class="b voll breit" data-a="zu">Alles klar</button>' : '<button type="button" class="b voll breit" id="gkauf">Goldspur kaufen</button>'}</div>`);
+    if (fehlt <= 0) $('#gkauf').onclick = async () => { dlg.close(); if (konto().stand < Ps.GOLDPREIS || passVon(ich).jetzt.gold || Eh.monat(store.now()) !== m) return; if (await tu({ [`players/${ich}/taler/pass/${m}`]: store.TS }, sofort.length ? '' : 'Die Goldspur gehört dir.') && sofort.length) feiere(() => stufenFenster('Goldspur!', sofort), 300); };
+  },
   zugja() { const v = vorschlag; vorschlag = null; if (v && v.id === offen && v.n === hole(offen)?.n) ziehe([v.z], true); },
   zugnein() { vorschlag = null; spielBild(); },
   fragen() {
@@ -831,7 +845,7 @@ function vSpielen() {
   const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
   return `<main class="zwei"><section>
     <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button><button class="b gross" data-a="bot">${bot?.status === 'live' ? 'Botpartie fortsetzen' : 'Gegen Bot üben'}</button><button class="b gross" data-a="spass">Spaßpartie</button></div>
-    ${hinweise()}${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
+    ${passStreifen()}${hinweise()}${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
     <h2>Deine Partien</h2>
     ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${wann(g.last)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
@@ -946,7 +960,7 @@ function spielBild() {
     schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
-  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}${dabei(g) && konto().partie[id] ? `<span class="auf">${taler(`+${konto().partie[id]}`)}</span>` : ''}`;
+  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}${dabei(g) && konto().partie[id] ? `<span class="auf">${taler(`+${konto().partie[id]}`)}${passVon(ich).partie[id] ? ` <a class="passpkt" href="#pass">+${passVon(ich).partie[id]} Passpunkte</a>` : ''}</span>` : ''}`;
   else if (vs) status = `<b>${zugText(vs.z)}?</b> ${vs.verdacht ? 'Die App fragt nach, falls das ein Versehen beim Entsperren war.' : ''}<span class="zugfrage"><button class="b" data-a="zugnein">Zurück</button><button class="b voll" data-a="zugja">Ziehen</button></span>`;
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
   else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : ''}`;
@@ -998,7 +1012,7 @@ function goldBrett() {
     <p class="klein">Selbst Gekauftes kannst du für die Hälfte zurückgeben, Geschenktes nicht.</p>`;
 }
 let regal = 'bild';
-const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten', geschenke: 'Geschenke', trost: 'Trostpäckchen' };
+const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten', geschenke: 'Geschenke', trost: 'Trostpäckchen', pass: 'Dienstpass' };
 // Lange Wörter an der richtigen Stelle trennbar machen
 const trenn = t => t.replace(/(Kuchen|Schnecken|Stimmungs|Schwert|Motorrad|Juwelen|Sonnen|Publikums|Ehren|Stehauf|Nacht|Kaffee|Innen|Bauern|Dauer|Taktik|Flucht|Genie|Platz|Blech|Blumen|Groß)(?=[a-zäöüß]{4})/g, '$1\u00ad');
 const probeBild = (r, k) => { const t = an(ich); return r === 'bild' ? bildVon({ bild: k }, ich, 'mi') : r === 'rahmen' ? bildVon({ ...t, rahmen: k }, ich, 'mi') : r === 'gold' ? `<span class="goldp">${figur('w', k[0], true)}${figur('b', k[0], true)}</span>` : r === 'orden' ? orden(k) : r === 'extra' ? `<span class="zbild">${figur('b', 'p')}<b>×${Eh.beute(ich, W).n.p}</b></span>` : `<em class="beiname gr">${trenn(Ta.TITEL[k][0])}</em>`; };
@@ -1016,12 +1030,49 @@ function ordenTeil(p) {
 }
 const wareTeil = w => { const i = w.indexOf('-'); return [w.slice(0, i), w.slice(i + 1)]; }, wareName = w => { const [r, k] = wareTeil(w), n = Ta.REGALE[r][1][k][0]; return r === 'titel' ? `Titel „${n}“` : n; };
 const aktiv = (r, k) => r === 'gold' ? an(ich).gold.some(x => x === k || x[0] === k) : an(ich)[r] === k;
+// ---------- Dienstpass ----------
+const tageText = n => n === 1 ? 'nur noch heute' : `noch ${n} Tage`;
+const passBalken = x => x.stufe >= Ps.STUFEN ? 100 : x.punkte % Ps.JE_STUFE;
+function passStreifen() {
+  const t = store.now(), da = Ps.laeuft(t), th = Ps.thema(da ? Eh.monat(t) : Ps.ERSTE), x = passVon(ich).jetzt;
+  return `<a class="passstreifen t-${th.k}" href="#pass"><b>Dienstpass: ${th.name}</b>${da ? `<small>Stufe ${x.stufe} von ${Ps.STUFEN}</small><span class="balken"><i style="width:${passBalken(x)}%"></i></span>` : '<small>startet am 1. Januar</small>'}</a>`;
+}
+const passLohn = x => typeof x === 'number' ? `<span class="lohnbild">${muenze}</span><b>${x} Taler</b>` : (([r, k]) => `<span class="lohnbild">${r === 'titel' ? '<span class="schild">Titel</span>' : probeBild(r, k)}</span><b>${trenn(Ta.REGALE[r][1][k][0])}</b>`)(wareTeil(x));
+function vPass() {
+  const t = store.now(), da = Ps.laeuft(t), P = passVon(ich), x = P.jetzt, m = da ? P.monat : Ps.ERSTE, th = Ps.thema(m), voll = x.stufe >= Ps.STUFEN, wR = Ps.wocheRest(t);
+  const feld = (st, spur) => {
+    const l = th[spur][st]; if (!l) return '<div class="stufenfeld leer_"></div>';
+    const erreicht = da && x.stufe >= st, hab = erreicht && (spur === 'frei' || x.gold), ware = typeof l === 'string', text = `${hab ? 'Bekommen' : spur === 'gold' && !x.gold ? 'Goldspur' : 'Noch offen'}`;
+    return `<${ware ? `button data-a="ware" data-v="${l}"` : 'div'} class="stufenfeld ${spur}${hab ? ' hab' : ''}${ware ? ' gross' : ''}">${passLohn(l)}<small>${hab ? '✓ ' : ''}${text}</small></${ware ? 'button' : 'div'}>`;
+  };
+  return `<main class="passseite t-${th.k}"><div class="passkopf"><h1>${th.name}</h1><p>Dienstpass ${Eh.monatsname(m)}${da ? `, ${tageText(Ps.restTage(t))}` : ''}</p>
+      ${da ? `<div class="passstand"><strong>Stufe ${x.stufe}</strong><span>${voll ? 'Alle Stufen geschafft!' : `noch ${Ps.JE_STUFE - x.punkte % Ps.JE_STUFE} Punkte bis Stufe ${x.stufe + 1}`}</span></div><span class="balken"><i style="width:${passBalken(x)}%"></i></span>` : '<p><b>Start am 1. Januar.</b> Hier siehst du schon, was es zu holen gibt.</p>'}</div>
+    ${da && !x.gold ? `<div class="goldspur"><div><b>Goldspur</b><p>Alles in der rechten Spalte dazu, auch für Stufen, die du schon hast.</p></div><button class="b voll" data-a="goldspur">${taler(Ps.GOLDPREIS)}</button></div>` : ''}
+    ${da ? `<h2>Aufgaben der Woche <small>${wR === 1 ? 'nur noch heute' : `noch ${wR} Tage`}</small></h2><ul class="liste aufgaben">${P.woche.map(a => `<li class="${a.fertig ? 'fertig' : ''}"><div><b>${a.text}</b><span class="balken"><i style="width:${a.n / a.ziel * 100}%"></i></span><small>${a.fertig ? '✓ Geschafft' : `${a.n} von ${a.ziel}`}</small></div><strong>+${Ps.PKT.aufgabe}</strong></li>`).join('')}</ul>` : ''}
+    <h2>Belohnungen</h2><div class="passbahn"><span></span><b>Für alle</b><b class="g">Goldspur${x.gold ? ' ✓' : ''}</b>${Array.from({ length: Ps.STUFEN }, (_, i) => i + 1).map(st => `<span class="stnr${da && x.stufe >= st ? ' hab' : ''}">${st}</span>${feld(st, 'frei')}${feld(st, 'gold')}`).join('')}</div>
+    <p class="klein">Was du bekommst, landet sofort bei dir. Bilder, Titel und Rahmen legst du durch Antippen an.</p>
+    <h2>So sammelst du Punkte</h2><ul class="liste lohn">${[['Gewertete Partie', Ps.PKT.partie], ['Sieg, zusätzlich', Ps.PKT.sieg], ['Remis, zusätzlich', Ps.PKT.remis], ['Spaßpartie', Ps.PKT.spass], ['Wochenaufgabe', Ps.PKT.aufgabe]].map(([a, b]) => `<li><div>${a}</div><b>+${b}</b></li>`).join('')}</ul>
+    <p class="klein">Jede Stufe braucht ${Ps.JE_STUFE} Punkte. Pro Tag zählen höchstens ${Ps.AM_TAG} Partien, davon ${Ps.PAAR_AM_TAG} gegen dieselbe Person. Sehr kurze Partien ohne Matt zählen nicht. Partien gegen den Bot auch nicht.</p>
+    <p class="klein">Am Monatsende beginnt eine neue Saison. Verpasste Bilder, Titel und Rahmen kommen danach in den Laden.</p></main>`;
+}
+// Neue Stufen feiern, jede nur einmal pro Gerät. Gemerkt wird die höchste gefeierte Stufe der Saison
+function passMelde() {
+  const P = passVon(ich), x = P.jetzt, k = 'pass-' + ich, [m, alt] = (merke.get(k) || '').split(' '); if (!Ps.laeuft(store.now())) return;
+  const war = m === P.monat ? +alt : 0; if (x.stufe <= war) { if (m !== P.monat) merke.set(k, P.monat + ' 0'); return; }
+  merke.set(k, `${P.monat} ${x.stufe}`);
+  const th = Ps.thema(P.monat), l = []; for (let st = war + 1; st <= x.stufe; st++) for (const spur of x.gold ? ['frei', 'gold'] : ['frei']) if (th[spur][st]) l.push(th[spur][st]);
+  feiere(() => stufenFenster(`Stufe ${x.stufe}!`, l), 1600);
+}
+function stufenFenster(titel_, l) {
+  ton(659, 784, 988, 1319); const geld = l.filter(y => typeof y === 'number').reduce((a, b) => a + b, 0), waren = l.filter(y => typeof y === 'string'), schau_ = waren.at(-1);
+  geldFenster(`<h2>${titel_}</h2><p>Dienstpass „${Ps.thema(passVon(ich).monat).name}“${l.length ? `. Neu für dich: <b>${[...waren.map(wareName), ...geld ? [`${geld} Taler`] : []].join(', ')}</b>` : ''}</p>`, 'Zum Dienstpass', 'pass', schau_ && probeBild(...wareTeil(schau_)));
+}
 function vLaden() {
   const c = konto(), [, ware] = Ta.REGALE[regal], L_ = Ta.LOHN, meineK = Ta.kopfgelder(S.players, W, store.now()).filter(k => k.von === ich).slice(0, 8), meineW = Ta.wetten(S.players, S.games).filter(x => x.von === ich).sort((a, b) => b.ts - a.ts).slice(0, 8);
   const meineG = gaben().l.filter(x => x.von === ich || x.an === ich).slice(0, 10);
   const gs = Ta.geschenke(S.players, S.admin).slice(0, 10);
   // Reine Geschenke stehen in ihrem eigenen Regal und bei den anderen nur, wenn man sie schon bekommen hat
-  const nurG = w => Ta.NUR_GABE.has(w), alle = regal === 'orden' ? [...Ta.NUR_GABE].map(wareTeil) : Object.keys(ware).map(k => [regal, k]).filter(([r, k]) => !nurG(`${r}-${k}`) || hatWare(ich, r, k)), preis = ([r, k]) => Ta.REGALE[r][1][k][1];
+  const nurG = w => Ta.NUR_GABE.has(w), alle = regal === 'orden' ? [...Ta.NUR_GABE].map(wareTeil) : Object.keys(ware).map(k => [regal, k]).filter(([r, k]) => (!nurG(`${r}-${k}`) && Ps.kaeuflich(`${r}-${k}`, store.now())) || hatWare(ich, r, k)), preis = ([r, k]) => Ta.REGALE[r][1][k][1];
   const reihen = regal === 'orden' ? alle : alle.sort((a, b) => hatWare(ich, ...b) - hatWare(ich, ...a) || (`${a.join('-')}` in Ta.TROST) - (`${b.join('-')}` in Ta.TROST) || (regal === 'bild' ? 0 : preis(a) - preis(b)));
   const nurR = (...r) => reihen.filter(x => r.includes(x[0])), teile = regal === 'orden' ? [['Orden', 'bild', nurR('orden')], ['Titel', 'titel', nurR('titel')], ['Bilder und Rahmen', 'bild', nurR('bild', 'rahmen')]] : [['', regal, reihen]];
   const kachel = ([r, k]) => { const x = Ta.REGALE[r][1][k], da = regal !== 'orden' && hatWare(ich, r, k), auf = da && aktiv(r, k); return `<button class="ware${auf ? ' an' : ''}" data-a="ware" data-v="${r}-${k}">${probeBild(r, k)}${r === 'titel' ? '' : `<b>${trenn(x[0])}</b>`}<small>${auf ? 'Angelegt' : da ? 'Gehört dir' : Ta.TROST[`${r}-${k}`] ? `Trostpreis, ab ${Ta.TROST[`${r}-${k}`]} Niederlagen` : taler(x[1])}</small></button>`; };
@@ -1080,7 +1131,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'pass' ? vPass() : vSpielen());
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
   }
@@ -1102,7 +1153,7 @@ function melde() {
     if (v[2] !== 'spiel-' + offen && !(v[2] === 'spielen' && ansicht === 'spielen')) toast(v[0], v[1], () => location.hash = v[2]);
   }
   gemeldet = new Set(jetzt.keys()); reaktMelde();
-  thronMelde(); talerMelde();
+  thronMelde(); talerMelde(); passMelde();
   const st = meinStand().hat, hat = Object.keys(Eh.ERFOLGE).filter(k => st.has(k)), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
   const neu = kenne == null ? [] : hat.filter(k => !kenne.split(',').includes(k));
   // Einmal Erreichtes wird nicht noch einmal gefeiert, auch wenn eine Partie gelöscht wird
@@ -1152,10 +1203,10 @@ function start(pid) {
     let erst = true;
     abos.push(store.on(k, v => {
       S[k] = v ?? (k === 'admin' ? null : {});
-      kontoC = gabenC = null;
+      kontoC = gabenC = null; passC = {};
       if (k === 'games') { W = berechne(S.games); L = Eh.leiter(W, store.now()); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
