@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { berechne } from '../public/js/elo.js';
 import { leiter } from '../public/js/ehren.js';
 import { SAETZE } from '../public/js/figuren.js';
-import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, BILDER, KOPF_FRIST } from '../public/js/taler.js';
+import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, BILDER, KOPF_FRIST } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
 const rechne = (p, players, games, jetzt = T + 2 * H, hat = [], pokale = 0) => { const W = berechne(games); return konto(p, { players, games, W, L: leiter(W, jetzt), hat, pokale, jetzt }); };
@@ -12,7 +12,7 @@ const P = (o = {}) => ({ a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' }, .
 test('Verdienst aus Partien, Thron, Erfolgen und Pokalen', () => {
   const k = rechne('a', P(), { x: g('a', 'b', '1-0', T) }, T + 50 * H, ['p1', 'thron', 'gibtsnicht'], 1);
   assert.equal(k.ein.partien, 20); assert.equal(k.ein.thron, 50 + 2 * 5); assert.equal(k.ein.pokale, 100); assert.ok(k.ein.erfolge >= 20); assert.equal(k.partie.x, 70); assert.equal(k.stand, k.summe);
-  assert.equal(rechne('b', P(), { x: g('a', 'b', '1-0', T) }).stand, 5);
+  const b = rechne('b', P(), { x: g('a', 'b', '1-0', T) }); assert.equal(b.ein.partien, 5); assert.ok(b.ein.trost >= 5 && b.ein.trost <= 25); assert.equal(b.stand, 5 + b.ein.trost); assert.equal(b.partie.x, b.stand); assert.equal(k.ein.trost, 0);
 });
 test('Tagesgrenzen gegen Farmen', () => {
   const G = {}; for (let i = 0; i < 6; i++) G['r' + i] = g('a', 'b', '0-1', T + i); for (let i = 0; i < 5; i++) G['s' + i] = g('a', 'b', '1-0', T + i, { modus: 'nebel' });
@@ -41,7 +41,7 @@ test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gi
   const t = { kauf: { 'bild-hund': 1, 'gold-k': 1 }, an: { bild: 'hund', rahmen: 'gold', gold: { k: true, q: true } } };
   assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, gold: ['k'] }); assert.deepEqual(traegt(undefined).gold, []);
   assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
-  for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && preis > 0 && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
+  for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && (preis > 0 || `bild-${k}` in TROST) && SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0]), k);
 });
 test('Geschenke zählen nur vom Verwalter und höchstens 200', () => {
   const t = (an, n) => ({ taler: { geschenk: { x: { an, n, grund: 'Kuchen', ts: 1 } } } }), pl = { a: { name: 'A', ...t('b', 50) }, b: { name: 'B', ...t('b', 100) } };
@@ -61,4 +61,11 @@ test('Reine Geschenke lassen sich nicht selbst kaufen, Orden gibt es mehrmals', 
   for (const w of NUR_GABE) { const [r, k] = w.split('-'); assert.ok(REGALE[r][1][k]?.[1] > 0, w); assert.equal(besitzt({ kauf: { [w]: 1 } }, r, k), false); assert.equal(besitzt({}, r, k, new Set([w])), true); }
   const o = ts => ({ an: 'b', ware: 'orden-kaffee', ts }), pl = { a: { name: 'A', taler: { gabe: { x: o(1), y: o(2), z: { an: 'a', ware: 'orden-kaffee', ts: 3 }, r: { an: 'b', ware: 'rahmen-herz', ts: 4 } } } }, b: { name: 'B', taler: { kauf: { 'rahmen-herz': 1 } } } };
   assert.deepEqual(gaben(pl).map(x => x.id), ['r', 'y', 'x']);
+});
+test('Trostpäckchen: feste Menge, Tagesgrenze, doppelt bei Pechsträhne, nicht für sofortiges Aufgeben', () => {
+  const G = { a1: g('a', 'b', '0-1', T), a2: g('b', 'a', '1-0', T + 1), a3: g('a', 'c', '0-1', T + 2), a4: g('a', 'c', '0-1', T + 3) }, l = trost('a', berechne(G));
+  assert.deepEqual(l.map(x => x.id), ['a1', 'a2', 'a3']); assert.deepEqual(l, trost('a', berechne(G))); assert.ok(l[0].n >= 5 && l[0].n <= 25 && l[2].n >= 10 && l[2].n % 2 === 0); assert.equal(trost('b', berechne(G)).length, 0);
+  assert.equal(trost('a', berechne({ x: g('a', 'b', '0-1', T, { n: 4, why: 'aufgabe' }) })).length, 0); assert.equal(trost('a', berechne({ x: g('a', 'b', '0-1', T, { n: 4, why: 'matt' }) })).length, 1);
+  const n = Array.from({ length: 2000 }, (_, i) => trost('a', berechne({ ['id' + i]: g('a', 'b', '0-1', T) }))[0].n), schnitt = n.reduce((a, b) => a + b) / 2000; assert.ok(schnitt > 9 && schnitt < 14, String(schnitt)); assert.equal(Math.min(...n), 5); assert.equal(Math.max(...n), 25);
+  for (const w of Object.keys(TROST)) { const [r, k] = w.split('-'); assert.ok(REGALE[r][1][k]); assert.equal(besitzt({ kauf: { [w]: 1 } }, r, k), false); assert.equal(gaben({ a: { taler: { gabe: { x: { an: 'b', ware: w, ts: 1 } } } }, b: {} }).length, 0); }
 });

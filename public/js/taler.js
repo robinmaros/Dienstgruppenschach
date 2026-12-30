@@ -18,12 +18,14 @@ export const BILDER = {
   waldgeist: ['Waldgeist', 80, 'wald', 'wk', '#8cc48a'], spross: ['Sprössling', 40, 'wald', 'wp', '#c5dd8f'], pilz: ['Glückspilz', 60, 'wald', 'wb', '#e8a08a'], hirsch: ['Platzhirsch', 80, 'wald', 'wn', '#7fa89a'],
   fuchs: ['Fuchsmaske', 110, 'klinge', 'wb', '#e8a24a'], daemon: ['Dämon', 150, 'klinge', 'bk', '#f2a5a0'], klinge: ['Schwertkämpfer', 120, 'klinge', 'wk', '#a5d3e8'], schaedel: ['Totenmaske', 110, 'klinge', 'bb', '#a8c39a'], ronin: ['Ronin', 60, 'klinge', 'wp', '#d8c7a0'],
   prinz: ['Nachtprinz', 90, 'anime', 'bk', '#ffe08a'], prinzessin: ['Prinzessin', 90, 'anime', 'wq', '#ff9fbd'], ninja: ['Ninja', 80, 'anime', 'bb', '#9fe0e0'], schleim: ['Schleimi', 40, 'anime', 'bp', '#d9c8ff'],
-  sonne: ['Sonnenschein', 90, 'anime', 'wk', '#ffd75e'], blume: ['Blumenkind', 70, 'wald', 'wq', '#f5b8c8'], zicke: ['Drama-Queen', 80, 'klinge', 'bq', '#c9a0e8'],
+  sonne: ['Sonnenschein', 90, 'anime', 'wk', '#ffd75e'], blume: ['Blumenkind', 70, 'wald', 'wq', '#f5b8c8'], tropf: ['Tapferer Tropf', 0, 'anime', 'wp', '#a9d8f5'], zicke: ['Drama-Queen', 80, 'klinge', 'bq', '#c9a0e8'],
 };
 // Rahmen: [Name, Preis], Aussehen in style.css (.ra-…)
-export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['Eis', 140], gold: ['Gold', 180], blaulicht: ['Blaulicht', 220], feuer: ['Feuer', 220], regenbogen: ['Regenbogen', 260], herz: ['Herz', 150] };
+export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['Eis', 140], gold: ['Gold', 180], blaulicht: ['Blaulicht', 220], feuer: ['Feuer', 220], regenbogen: ['Regenbogen', 260], herz: ['Herz', 150], pflaster: ['Pflaster', 0] };
 export const GOLD = { p: ['Goldene Bauern', 250], n: ['Goldene Springer', 150], b: ['Goldene Läufer', 150], r: ['Goldene Türme', 180], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
-export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150] };
+export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150], steh: ['Stehaufmännchen', 0] };
+// Trostpreise: gibt es ab so vielen Niederlagen, nicht zu kaufen und nicht zu verschenken
+export const TROST = { 'bild-tropf': 3, 'titel-steh': 10, 'rahmen-pflaster': 20 };
 // Orden: [Name, Preis, Zeichen, wofür]. Man bekommt sie nur von anderen, auch mehrmals.
 export const ORDEN = { kaffee: ['Kaffeeheld', 30, '☕', 'Hält alle wach'], kuchen: ['Kuchenspende', 30, '🍰', 'Denkt an die anderen'], retter: ['Retter in der Not', 50, '🛟', 'Ist eingesprungen'], fair: ['Fairer Gegner', 30, '🤝', 'Gewinnt und verliert mit Anstand'], lehrer: ['Guter Lehrer', 40, '🎓', 'Hat jemandem etwas beigebracht'], stimmung: ['Stimmungskanone', 40, '😂', 'Bringt alle zum Lachen'], nerven: ['Nerven aus Stahl', 50, '💪', 'Bleibt immer ruhig'], hirn: ['Geniestreich', 50, '🧠', 'Für einen richtig starken Zug'], schnecke: ['Schneckenorden', 20, '🐌', 'Braucht für jeden Zug eine Ewigkeit'], loeffel: ['Holzlöffel', 20, '🥄', 'Hat tapfer verloren'] };
 export const NUR_GABE = new Set(['bild-sonne', 'bild-blume', 'bild-zicke', 'rahmen-herz', 'titel-liebling', 'titel-held', 'titel-ehre', ...Object.keys(ORDEN).map(k => `orden-${k}`)]);
@@ -31,7 +33,7 @@ export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHME
 
 export const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1][x]?.[1] ?? 0; };
 // bekommen: Menge der geschenkten Waren, siehe gaben()
-export const besitzt = (t, regal, k, bekommen) => ((!!t?.kauf?.[`${regal}-${k}`] && !NUR_GABE.has(`${regal}-${k}`)) || !!bekommen?.has(`${regal}-${k}`)) && !!REGALE[regal][1][k];
+export const besitzt = (t, regal, k, bekommen) => ((!!t?.kauf?.[`${regal}-${k}`] && !NUR_GABE.has(`${regal}-${k}`) && !(`${regal}-${k}` in TROST)) || !!bekommen?.has(`${regal}-${k}`)) && !!REGALE[regal][1][k];
 // Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht
 export function traegt(t, bekommen) {
   const an = t?.an || {}, ok = r => besitzt(t, r, an[r], bekommen) ? an[r] : null;
@@ -86,16 +88,31 @@ export function gaben(players) {
 }
 export const heuteFrei = (l, p, jetzt) => GABE_AM_TAG - l.reduce((a, x) => a + (x.von === p && !x.ware && TAG.format(x.ts) === TAG.format(jetzt) ? x.n : 0), 0);
 
+// ---------- Trostpäckchen ----------
+// Nach einer gewerteten Niederlage, höchstens drei am Tag. Ab der dritten Niederlage in Folge doppelt. Sofort aufgegebene Partien zählen nicht.
+const zufall = t => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return ((h ^ h >>> 13) >>> 0) / 4294967296; };
+export function trost(p, W) {
+  const r = [], tag = {}; let pech = 0;
+  for (const [id, g] of W.liste) if (g.w === p || g.b === p) {
+    if (g.res !== (g.w === p ? '0-1' : '1-0')) { pech = 0; continue; }
+    pech++; if (g.kind === 'online' && g.why !== 'matt' && !(g.n >= 20)) continue;
+    const t = TAG.format(g.end); if ((tag[t] = (tag[t] || 0) + 1) > 3) continue;
+    const z = zufall(id + p), n = z > .9 ? 25 : 5 + Math.floor(z / .9 * 11); r.push({ id, n: pech >= 3 ? n * 2 : n, pech, gegen: g.w === p ? g.b : g.w, ts: g.end });
+  }
+  return r;
+}
+
 // ---------- Guthaben ----------
 // hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
 export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin }) {
-  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set();
   const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
   for (const [id, g] of W.liste) if (mit(g)) {
     const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;
     if (tage[t] > PARTIEN_AM_TAG || paare[k] > PAAR_AM_TAG) continue;
     ein.partien += partie[id] = LOHN.partie + (siegt(g) ? LOHN.sieg : 0);
   }
+  for (const x of trost(p, W)) { ein.trost += x.n; partie[x.id] = (partie[x.id] || 0) + x.n; }
   for (const [id, g] of W.spass || []) if (mit(g)) { const t = TAG.format(g.end); if ((spassT[t] = (spassT[t] || 0) + 1) <= SPASS_AM_TAG) ein.spass += partie[id] = siegt(g) ? LOHN.spassSieg : LOHN.spass; }
   for (const x of L.thron) if (x.p === p) {
     ein.thron += Math.max(0, Math.floor(((x.bis ?? jetzt) - x.von) / 864e5)) * LOHN.throntag;

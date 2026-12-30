@@ -126,6 +126,11 @@ export const ERFOLGE = {
   nacht: ['Nachtschicht', 'Zwischen 0 und 5 Uhr online gewonnen', 1, 'k'],
   frueh: ['Frühschicht', 'Zwischen 5 und 7 Uhr online gewonnen', 1, 'k'],
   bot: ['Maschinenstürmer', 'Den starken Bot ohne Zurücknehmen besiegt und das Ergebnis geteilt', 3, 'n'],
+  mut: ['Mutprobe', 'Gegen jemanden mit 150 Elo mehr angetreten und verloren', 1, 'n'],
+  zaeh: ['Bis zum Schluss', 'Erst nach mindestens 50 Zügen verloren', 1, 'r'],
+  knapp: ['So knapp', 'Verloren, obwohl du mehr Material hattest', 2, 'b'],
+  kampf: ['Kampfgeist', '10-mal verloren und weitergemacht', 1, 'p'],
+  kampf25: ['Unverwüstlich', '25-mal verloren und immer noch dabei', 2, 'r'],
   spass: ['Spielkind', 'Eine Spaßpartie gegen jemanden gewonnen', 1, 'n'],
   alles: ['Alles probiert', 'Jeden Spaß-Modus gegen jemanden gespielt', 2, 'q'],
   koenig: ['Chef macht’s selbst', 'Mit einem Königszug mattgesetzt', 3, 'k', true],
@@ -135,7 +140,7 @@ export const ERFOLGE = {
 };
 // { hat: Set, stand: { Kürzel: [erreicht, nötig] } }; titelArten: 'monat' und 'turnier', falls gewonnen
 export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelArten = []) {
-  const hat = new Set(), gegen = {}, tage = {}; let n = 0, siege = 0, folge = 0, bestF = 0, pech = 0, hand = 0, schwarz = 0, bestTag = 0;
+  const hat = new Set(), gegen = {}, tage = {}; let n = 0, siege = 0, folge = 0, bestF = 0, pech = 0, hand = 0, schwarz = 0, bestTag = 0, verloren = 0;
   for (const [id, g] of W.liste) {
     if (g.w !== p && g.b !== p) continue;
     const f = g.w === p ? 'w' : 'b', a = f === 'w' ? 'b' : 'w', e = punkte(g, p), x = gegen[g[a]] ??= { pech: 0 }, i = g.kind === 'online' ? info(id, g) : null, zug = Math.ceil(g.n / 2);
@@ -155,7 +160,7 @@ export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelAr
           const m = { n: 'springer', b: 'laeufer', r: 'turm', p: 'bauer', k: 'koenig' }[i.matt]; if (m) hat.add(m);
         }
       }
-    } else { folge = 0; if (e) x.pech = 0; else { x.pech++; if (g.why === 'matt' && zug < 8) hat.add('narr'); } pech = e ? 0 : pech + 1; }
+    } else { folge = 0; if (e) x.pech = 0; else { x.pech++; verloren++; if (W.vor[id][a] - W.vor[id][f] >= 150) hat.add('mut'); if (i && zug >= 50) hat.add('zaeh'); if (i && (f === 'w' ? i.mat : -i.mat) > 0) hat.add('knapp'); if (g.why === 'matt' && zug < 8) hat.add('narr'); } pech = e ? 0 : pech + 1; }
   }
   let gestuerzt = 0, sitz = 0;
   for (const x of L?.thron || []) if (x.p === p) { if (x.vorher && x.id) gestuerzt++; sitz = Math.max(sitz, (x.bis ?? jetzt) - x.von); }
@@ -164,7 +169,7 @@ export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelAr
   const modi = new Set(); for (const [, g] of W.spass || []) if (g.w === p || g.b === p) { modi.add(g.modus); if (punkte(g, p) === 1) hat.add('spass'); }
   const hoch = Math.max(START, ...W.stats[p]?.verlauf || []), leute = Object.keys(gegen).length;
   const zaehler = { p1: [n, 1], p10: [n, 10], p50: [n, 50], p100: [n, 100], sieg1: [siege, 1], s10: [siege, 10], s25: [siege, 25], s50: [siege, 50], serie3: [bestF, 3], serie: [bestF, 5], serie10: [bestF, 10], tag3: [bestTag, 3],
-    thron: [gestuerzt, 1], thron3: [gestuerzt, 3], fest: [Math.floor(sitz / 864e5), 30], alles: [modi.size, Object.keys(MODI).length], runde: [leute, 5], runde10: [leute, 10], hand: [hand, 5], schwarz: [schwarz, 5], e1300: [hoch - START, 100], e1400: [hoch - START, 200], e1500: [hoch - START, 300] };
+    thron: [gestuerzt, 1], thron3: [gestuerzt, 3], fest: [Math.floor(sitz / 864e5), 30], alles: [modi.size, Object.keys(MODI).length], runde: [leute, 5], runde10: [leute, 10], kampf: [verloren, 10], kampf25: [verloren, 25], hand: [hand, 5], schwarz: [schwarz, 5], e1300: [hoch - START, 100], e1400: [hoch - START, 200], e1500: [hoch - START, 300] };
   const stand = {}; for (const [k, [ist, soll]] of Object.entries(zaehler)) if (ist >= soll) hat.add(k); else if (soll > 1) stand[k] = [Math.max(0, ist), soll];
   return { hat, stand };
 }

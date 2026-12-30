@@ -11,9 +11,9 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Designs pro Person:** 8 Farben, 4 Materialien, 7 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
 - **Thron:** Wer jemanden schlägt, der weiter oben steht, nimmt dessen Platz ein. Monatspokal für die längste Zeit auf dem Thron
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
-- **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 50 Erfolge in Bronze, Silber und Gold (`public/js/ehren.js`)
+- **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 55 Erfolge in Bronze, Silber und Gold (`public/js/ehren.js`)
 - **Spaßpartien** ohne Wertung: Chaos, Bauernschlacht, Vorgabe, Nebel, König des Hügels, Drei Schachs, Joker (`public/js/modi.js`)
-- **Taler** (Spielgeld): Laden mit Profilbildern, Rahmen, goldenen Figuren und Titeln, dazu Kopfgelder, Wetten und Geschenke untereinander oder vom Verwalter und Orden, die man nur anderen verleihen kann (`public/js/taler.js`)
+- **Taler** (Spielgeld): Laden mit Profilbildern, Rahmen, goldenen Figuren und Titeln, dazu Kopfgelder, Wetten und Geschenke untereinander oder vom Verwalter und Orden, die man nur anderen verleihen kann, und Trostpreise nach Niederlagen (`public/js/taler.js`)
 - **Zuschauen** bei laufenden Partien: alle sehen, wer zuschaut; Zuschauer dürfen reagieren, abschaltbar
 - **Trainer** gegen den Bot: warnt vor groben Fehlern
 - **Partie-Analyse:** Der Bot zeigt den entscheidenden Fehler und den besseren Zug, gerechnet auf dem eigenen Gerät
@@ -63,3 +63,5 @@ Tests: `npm test` (Elo, Bot, Wertungen, Push), `npm run test:rules` (Regeln im F
 Schachregeln: [chess.js](https://github.com/jhlywa/chess.js) (BSD-2). Figuren: Cburnett u. a., Wikimedia Commons, CC BY-SA 3.0,
 angepasst von shaack; der Springer der übrigen Sätze ist davon abgeleitet. Alle anderen Figuren und Hintergründe sind eigene Zeichnungen.
 Schriften: Barlow, Cinzel, MedievalSharp, Orbitron, Mochiy Pop One, Bangers, Kiwi Maru (OFL).
+
+Bei jeder neuen Version: `CACHE` in `public/sw.js` hochzählen und in `public/js/neues.js` eintragen, was sich geändert hat. Jeder Spieler sieht beim Öffnen alles seit seinem letzten Besuch.

@@ -9,6 +9,7 @@ import * as Pu from './push.js';
 import { schritte } from './tour.js';
 import * as Mo from './modi.js';
 import * as Ta from './taler.js';
+import * as Ne from './neues.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
 
@@ -36,7 +37,11 @@ const online = p => p === ich || istBot(p) || !!S.presence[p];
 const punkt = p => `<span class="on${online(p) ? ' ja' : ''}" title="${online(p) ? 'online' : 'offline'}"></span>`;
 // Profilbild mit Rahmen und Online-Punkt; ohne gekauftes Bild der Anfangsbuchstabe
 let gabenC = null; // wie kontoC: bei jeder Änderung der Daten neu
-const gaben = () => gabenC ??= (l => ({ l, waren: l.reduce((m, x) => { if (x.ware && !x.ware.startsWith('orden-')) (m[x.an] ??= new Set()).add(x.ware); return m; }, {}) }))(Ta.gaben(S.players));
+const gaben = () => gabenC ??= (l => {
+  const waren = {}, dazu = (p, w) => (waren[p] ??= new Set()).add(w); for (const x of l) if (x.ware && !x.ware.startsWith('orden-')) dazu(x.an, x.ware);
+  for (const [p, s] of Object.entries(W.stats)) for (const [w, n] of Object.entries(Ta.TROST)) if (s.n >= n) dazu(p, w); // Trostpreise
+  return { l, waren };
+})(Ta.gaben(S.players));
 const an = p => Ta.traegt(S.players[p]?.taler, gaben().waren[p]);
 const hatWare = (p, r, k) => Ta.besitzt(S.players[p]?.taler, r, k, gaben().waren[p]);
 function bildVon(t, p, klasse = '', punkt_ = false) {
@@ -379,6 +384,7 @@ const akt = {
     };
   },
   // Verwalter: alles als Datei. PINs und Gruppencode sind für niemanden lesbar, Push-Zugänge gehören nicht in eine Datei
+  neues() { zeigNeues(Ne.neuSeit(0, 0, S.admin === ich), 'Was ist neu?'); },
   sicherung() {
     const players = Object.fromEntries(Object.entries(S.players).map(([p, { geraete, push, reakt, schaut, ...x }]) => [p, x]));
     const tag = new Date().toLocaleDateString('sv-SE'), text = JSON.stringify({ app: 'Dienstgruppenschach', erstellt: new Date().toISOString(), admin: S.admin, players, games: S.games }, null, 1);
@@ -401,13 +407,14 @@ const akt = {
   // Taler
   regal(k) { regal = k; render(); },
   ware(w) {
-    const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), fehlt = preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n;
+    const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), fehlt = preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n, ab = Ta.TROST[w];
+    if (ab && !da) { const f = ab - (W.stats[ich]?.n || 0); return toast(`Trostpreis: gibt es nach ${ab} Niederlagen. Dir ${f === 1 ? 'fehlt noch 1' : `fehlen noch ${f}`}.`); }
     const anlegen = neu => ({ [`players/${ich}/taler/${r === 'gold' ? `an/gold/${k}` : `an/${r}`}`]: r === 'gold' ? neu || null : neu ? k : null });
-    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : ''}<p>${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}</p>
-      ${da ? `<button type="button" class="b voll breit" id="anlegen">${auf ? 'Ablegen' : 'Anlegen'}</button>` : fehlt > 0 || nur ? '' : '<button type="button" class="b voll breit" id="kauf">Für mich kaufen</button>'}${fehlt > 0 ? '' : `<button type="button" class="b breit${nur && !da ? ' voll' : ''}" id="gabe">${r === 'orden' ? 'Orden verleihen' : 'Als Geschenk kaufen'}</button>`}</div>`);
+    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : ''}<p>${ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
+      ${da ? `<button type="button" class="b voll breit" id="anlegen">${auf ? 'Ablegen' : 'Anlegen'}</button>` : fehlt > 0 || nur ? '' : '<button type="button" class="b voll breit" id="kauf">Für mich kaufen</button>'}${fehlt > 0 || ab ? '' : `<button type="button" class="b breit${nur && !da ? ' voll' : ''}" id="gabe">${r === 'orden' ? 'Orden verleihen' : 'Als Geschenk kaufen'}</button>`}</div>`);
     if (da) $('#anlegen').onclick = () => { dlg.close(); tu(anlegen(!auf)); };
     else if (fehlt <= 0 && !nur) $('#kauf').onclick = async () => { dlg.close(); if (preis > konto().stand || hatWare(ich, r, k)) return; if (await tu({ [`players/${ich}/taler/kauf/${r}-${k}`]: store.TS, ...anlegen(true) }, `${r === 'titel' ? `„${n}“` : n} gehört dir.`)) { ton(988, 1319); navigator.vibrate?.(60); } };
-    if (fehlt <= 0) $('#gabe').onclick = () => {
+    if (fehlt <= 0 && !ab) $('#gabe').onclick = () => {
       const leute = aktive().filter(p => p !== ich && !hatWare(p, r, k)); if (!leute.length) return toast('Das haben schon alle.');
       zeigeDlg(`<form class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_} ${r === 'orden' ? 'verleihen' : 'verschenken'}</h2><label class="feld">Für wen?<select name="p" required><option value="">Bitte wählen</option>${leute.map(p => `<option value="${esc(p)}">${nm(p)}</option>`).join('')}</select></label><label class="feld">Nachricht, wenn du magst<input name="g" maxlength="60" autocomplete="off" placeholder="Danke fürs Einspringen"></label><button class="b voll breit">Für ${preis} Taler ${r === 'orden' ? 'verleihen' : 'verschenken'}</button></form>`);
       dlg.querySelector('form').onsubmit = async e => {
@@ -587,6 +594,29 @@ function feierWeiter() {
   const g = offen && hole(offen); if (dlg.open || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
   feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
 }
+// ---------- Neuigkeiten: zeigt jedem, was seit seinem letzten Besuch dazugekommen ist ----------
+const zeigNeues = (l, titel_) => {
+  zeigeDlg(`<div class="neues"><h2>${titel_}</h2>${l.map(x => `<section><h3>${x.titel}</h3><ul>${x.punkte.map(p => `<li>${p}</li>`).join('')}</ul></section>`).join('')}<button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
+  dlg.scrollTop = 0; dlg.querySelector('h2').setAttribute('tabindex', '-1'); dlg.querySelector('h2').focus({ preventScroll: true });
+};
+function neuigkeiten() {
+  const s = S.players[ich]; if (!s) return;
+  // Wer noch keinen Stand hat: aus dem ableiten, was auf diesem Handy schon gezeigt wurde
+  const ab = s.neu ?? (merke.get('taler-' + ich) != null ? 13 : merke.get('erfolge-' + ich) != null ? 11 : s.tour ? 9 : 0), l = Ne.neuSeit(ab, s.seit || 0, S.admin === ich);
+  const gelesen = () => { if (ich && !((S.players[ich]?.neu ?? 0) >= Ne.VERSION)) store.update({ [`players/${ich}/neu`]: Ne.VERSION }).catch(() => {}); };
+  if (!l.length) return gelesen();
+  if (s.neu == null) store.update({ [`players/${ich}/neu`]: ab }).catch(() => {}); // Stand festhalten, falls das Fenster ungelesen bleibt
+  feiere(() => { zeigNeues(l, l.length === 1 ? 'Neu für dich' : `${l.length} Neuerungen seit deinem letzten Besuch`); dlg.addEventListener('close', gelesen, { once: true }); }, 900); // erst nach dem Schließen gilt es als gelesen
+}
+// Bleibt die App lange offen, meldet sie sich, sobald es eine neue Version gibt
+let neuGeprueft = Date.now(), neuGezeigt = false;
+async function neueVersion() {
+  if (document.hidden || $('#neuda') || Date.now() - neuGeprueft < 6e4) return; neuGeprueft = Date.now();
+  const v = +(await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')).match(/schach-v(\d+)/)?.[1];
+  if (!(v > Ne.VERSION) || $('#neuda')) return;
+  const b = document.createElement('button'); b.id = 'neuda'; b.type = 'button'; b.textContent = 'Es gibt eine neue Version. Jetzt laden'; b.onclick = () => location.reload(); document.body.append(b);
+}
+document.addEventListener('visibilitychange', neueVersion); setInterval(neueVersion, 18e5);
 const STUFE = { 1: 'Bronze', 2: 'Silber', 3: 'Gold' };
 const medaille = (k, zu) => { const [, , st, f, geheim] = Eh.ERFOLGE[k]; return `<span class="medaille s${st}${zu ? ' fehlt' : ''}">${zu && geheim ? '<b>?</b>' : figur('w', f)}</span>`; };
 const meinStand = (p = ich) => Eh.erfolgsstand(p, W, S.players[p]?.bot, L, store.now(), (titel()[p] || []).map(t => t.art));
@@ -618,11 +648,15 @@ function zeigeErfolge(neu) {
 // ---------- Taler: Begrüßung, kassierte Kopfgelder und Wetten ----------
 function talerMelde() {
   const c = konto(), fertig = [...Ta.geschenke(S.players, S.admin).filter(x => x.an === ich).map(x => ['g' + x.id, () => beschenkt({ ...x, von: S.admin })]), ...gaben().l.filter(x => x.an === ich).map(x => ['b' + x.id, () => beschenkt(x)]), ...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
+  const pakete = Ta.trost(ich, W), letztes = pakete.at(-1);
+  for (const x of pakete) fertig.push(['t' + x.id, x === letztes && store.now() - x.ts < 1728e5 ? () => paeckchen(x) : null]); // Ältere zählen still mit
+  for (const [w, n] of Object.entries(Ta.TROST)) if ((W.stats[ich]?.n || 0) >= n) fertig.push(['u' + w, () => trostpreis(w, n)]);
   const kenne = merke.get('taler-' + ich), alt = (kenne || '').split(',');
   if (kenne == null || fertig.some(([k]) => !alt.includes(k))) merke.set('taler-' + ich, ['da', ...fertig.map(([k]) => k)].join());
-  if (kenne != null) return fertig.filter(([k]) => !alt.includes(k)).forEach(([k, f]) => k[0] !== 'w' ? feiere(f, 1600) : setTimeout(() => ich && f(), 1800));
+  if (kenne != null) return fertig.filter(([k]) => !alt.includes(k)).forEach(([k, f]) => !f ? 0 : k[0] !== 'w' ? feiere(f, 1600) : setTimeout(() => ich && f(), 1800));
   if (c.stand >= 20) feiere(() => { ton(784, 988, 1319); geldFenster(`<h2>Du hast ${c.stand} Taler!</h2><p>Neu: Für Partien, Siege, Erfolge und den Thron gibt es Taler. Alles Bisherige zählt schon mit.</p><p>Im Laden warten Profilbilder, Rahmen und goldene Figuren. Und auf jeden kannst du ein Kopfgeld aussetzen.</p>`, 'Zum Laden', 'laden'); }, 1600);
 }
+dlg.addEventListener('click', e => { if (e.target.closest('a[href^="#"]')) dlg.close(); }); // auch wenn man schon auf der Seite ist
 const geldFenster = (html, t, hash, bild) => { zeigeDlg(`<div class="erfolg s3 geldf"><div class="buehne"><div class="strahlen"></div>${bild || muenze}<div class="konfetti"></div></div>${html}<div class="reihe">${hash ? `<button type="button" class="b" data-a="zu">Später</button><a class="b voll" href="#${hash}">${t}</a>` : `<button type="button" class="b voll" data-a="zu">${t}</button>`}</div></div>`); konfetti(3); };
 const beschenkt = x => {
   ton(784, 988, 1319, 1568); navigator.vibrate?.([60, 50, 180]); const grund = x.grund ? `<p><b>${esc(x.grund)}</b></p>` : '', [r, k] = x.ware ? wareTeil(x.ware) : [];
@@ -632,6 +666,24 @@ const beschenkt = x => {
   dlg.querySelector('.reihe').insertAdjacentHTML('afterbegin', '<button type="button" class="b" id="gleich">Gleich anlegen</button>');
   $('#gleich').onclick = () => { dlg.close(); tu({ [`players/${ich}/taler/${r === 'gold' ? `an/gold/${k}` : `an/${r}`}`]: r === 'gold' ? true : k }, 'Angelegt.'); };
 };
+// Aufmunterung, die zur Partie passt
+function zuspruch(x) {
+  const g = S.games[x.id], v = W.vor[x.id], f = farbe(g, ich), mehr_ = v ? v[f === 'w' ? 'b' : 'w'] - v[f] : 0, b = bilanz(x.gegen), wer_ = nm(x.gegen);
+  if (x.pech >= 3) return `${x.pech} Niederlagen am Stück, das nervt. Deshalb ist dein Päckchen heute doppelt so voll. Mit dem nächsten Sieg gibt es den Erfolg „Aufgestanden“.`;
+  if (mehr_ >= 100) return `${wer_} hat ${mehr_} Elo mehr als du. Sich da ranzutrauen, zählt auch.`;
+  if (g.kind === 'online' && g.n >= 80) return `${Math.ceil(g.n / 2)} Züge durchgehalten. Leicht hast du es ${wer_} nicht gemacht.`;
+  if (b.s) return `Du hast ${wer_} schon ${b.s === 1 ? 'einmal' : `${b.s}-mal`} geschlagen. Das klappt auch wieder.`;
+  return ['Kopf hoch. Aus verlorenen Partien lernt man am meisten.', 'Diesmal nicht. Die nächste Partie fängt wieder bei null an.', 'Auch die Besten verlieren. Wichtig ist, dass du wieder antrittst.', `${wer_} rechnet bestimmt nicht mit einer schnellen Revanche.`][W.stats[ich].n % 4];
+}
+function paeckchen(x) {
+  zeigeDlg(`<div class="paket"><h2>Ein Trostpäckchen für dich</h2><p>${zuspruch(x)}</p><button type="button" class="paeckchen" id="auf" aria-label="Päckchen öffnen"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="M18 52h84v54H18z" fill="#2f7ed8"/><path d="M12 36h96v20H12z" fill="#4b97ec"/><path d="M52 36h16v70H52z" fill="#ffd75e"/><path d="M60 36C44 34 30 26 34 17s22 0 26 19c4-19 22-28 26-19s-10 17-26 19z" fill="none" stroke="#ffd75e" stroke-width="7" stroke-linejoin="round"/></svg></button><p class="klein">Antippen zum Auspacken</p></div>`);
+  $('#auf').onclick = () => {
+    ton(523, 659, 784, 1047); navigator.vibrate?.([40, 40, 90]);
+    geldFenster(`<h2>${x.n} Taler zum Trost!</h2><p>Schon auf deinem Konto${x.pech >= 3 ? ', heute doppelt' : ''}.</p>`, 'Danke!');
+    dlg.querySelector('.reihe').insertAdjacentHTML('afterbegin', `<button type="button" class="b" data-a="fordern" data-v="${esc(x.gegen)}">Revanche</button>`);
+  };
+}
+const trostpreis = (w, n) => { ton(523, 659, 784, 1047); geldFenster(`<h2>Trostpreis!</h2><p>${n} Niederlagen, und du spielst immer noch mit. Dafür gehört dir jetzt: <b>${wareName(w)}</b>. Kaufen kann das niemand.</p>`, 'Zum Laden', 'laden', probeBild(...wareTeil(w))); };
 const kassiert = k => { ton(784, 988, 1319, 1568); navigator.vibrate?.([60, 50, 180]); geldFenster(`<h2>Kopfgeld kassiert!</h2><p>Du hast ${nm(k.auf)} geschlagen und bekommst ${taler(`+${k.n}`)}</p>`, 'Super!'); };
 
 // ---------- Thronwechsel feiern, auch wenn die App dabei geschlossen war ----------
@@ -829,7 +881,7 @@ function vSpieler(p) {
   const admin = S.admin === ich;
   return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
@@ -890,8 +942,10 @@ function wettBild(id, g) {
 }
 // ---------- Laden ----------
 let regal = 'bild';
-const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten', geschenke: 'Geschenke' };
-const probeBild = (r, k) => { const t = an(ich); return r === 'bild' ? bildVon({ bild: k }, ich, 'mi') : r === 'rahmen' ? bildVon({ ...t, rahmen: k }, ich, 'mi') : r === 'gold' ? `<span class="goldp">${figur('w', k, true)}${figur('b', k, true)}</span>` : r === 'orden' ? orden(k) : `<em class="beiname gr">${Ta.TITEL[k][0]}</em>`; };
+const EIN = { partien: 'Gewertete Partien', spass: 'Spaßpartien', thron: 'Thron', erfolge: 'Erfolge', pokale: 'Pokale', kopf: 'Kassierte Kopfgelder', wetten: 'Gewonnene Wetten', geschenke: 'Geschenke', trost: 'Trostpäckchen' };
+// Lange Wörter an der richtigen Stelle trennbar machen
+const trenn = t => t.replace(/(Kuchen|Schnecken|Stimmungs|Schwert|Motorrad|Juwelen|Sonnen|Publikums|Ehren|Stehauf|Nacht|Kaffee|Innen|Bauern|Dauer|Taktik|Flucht|Genie|Platz|Blech|Blumen|Groß)(?=[a-zäöüß]{4})/g, '$1\u00ad');
+const probeBild = (r, k) => { const t = an(ich); return r === 'bild' ? bildVon({ bild: k }, ich, 'mi') : r === 'rahmen' ? bildVon({ ...t, rahmen: k }, ich, 'mi') : r === 'gold' ? `<span class="goldp">${figur('w', k, true)}${figur('b', k, true)}</span>` : r === 'orden' ? orden(k) : `<em class="beiname gr">${trenn(Ta.TITEL[k][0])}</em>`; };
 const orden = k => `<span class="orden"><i></i><span>${Ta.ORDEN[k][2]}</span></span>`;
 function ordenTeil(p) {
   const m = {}; for (const x of gaben().l) if (x.an === p && x.ware?.startsWith('orden-')) (m[x.ware.slice(6)] ??= []).push(x); const l = Object.entries(m); if (!l.length) return '';
@@ -905,13 +959,15 @@ function vLaden() {
   const gs = Ta.geschenke(S.players, S.admin).slice(0, 10);
   // Reine Geschenke stehen in ihrem eigenen Regal und bei den anderen nur, wenn man sie schon bekommen hat
   const nurG = w => Ta.NUR_GABE.has(w), alle = regal === 'orden' ? [...Ta.NUR_GABE].map(wareTeil) : Object.keys(ware).map(k => [regal, k]).filter(([r, k]) => !nurG(`${r}-${k}`) || hatWare(ich, r, k)), preis = ([r, k]) => Ta.REGALE[r][1][k][1];
-  const reihen = regal === 'orden' ? alle.sort(([a], [b]) => (b === 'orden') - (a === 'orden')) : alle.sort((a, b) => hatWare(ich, ...b) - hatWare(ich, ...a) || (regal === 'bild' ? 0 : preis(a) - preis(b)));
+  const reihen = regal === 'orden' ? alle : alle.sort((a, b) => hatWare(ich, ...b) - hatWare(ich, ...a) || (`${a.join('-')}` in Ta.TROST) - (`${b.join('-')}` in Ta.TROST) || (regal === 'bild' ? 0 : preis(a) - preis(b)));
+  const nurR = (...r) => reihen.filter(x => r.includes(x[0])), teile = regal === 'orden' ? [['Orden', 'bild', nurR('orden')], ['Titel', 'titel', nurR('titel')], ['Bilder und Rahmen', 'bild', nurR('bild', 'rahmen')]] : [['', regal, reihen]];
+  const kachel = ([r, k]) => { const x = Ta.REGALE[r][1][k], da = regal !== 'orden' && hatWare(ich, r, k), auf = da && aktiv(r, k); return `<button class="ware${auf ? ' an' : ''}" data-a="ware" data-v="${r}-${k}">${probeBild(r, k)}${r === 'titel' ? '' : `<b>${trenn(x[0])}</b>`}<small>${auf ? 'Angelegt' : da ? 'Gehört dir' : Ta.TROST[`${r}-${k}`] ? `Trostpreis, ab ${Ta.TROST[`${r}-${k}`]} Niederlagen` : taler(x[1])}</small></button>`; };
   return `<main><h1>Laden</h1><div class="schaufenster">${pbild(ich, 'gr')}<div><b>${nm(ich)}</b>${beiname(ich)}</div><strong>${taler(c.stand)}<small>Guthaben</small></strong></div>
     <div class="reiter regale">${Object.entries(Ta.REGALE).map(([k, [n]]) => `<button data-a="regal" data-v="${k}"${k === regal ? ' aria-current="true"' : ''}>${n}</button>`).join('')}</div>
     ${regal === 'gold' ? '<p>Glänzen auf jedem Brett, in jedem Design. Dein Gegner sieht sie auch.</p>' : ''}
     ${regal === 'orden' ? '<p>Das alles kannst du nur anderen schenken. Orden hängen danach für alle sichtbar am Profil, auch mehrmals.</p>' : ''}
-    <div class="waren w-${regal}">${reihen.map(([r, k]) => { const x = Ta.REGALE[r][1][k], da = regal !== 'orden' && hatWare(ich, r, k), auf = da && aktiv(r, k); return `<button class="ware${auf ? ' an' : ''}" data-a="ware" data-v="${r}-${k}">${probeBild(r, k)}${r === 'titel' ? '' : `<b>${x[0]}</b>`}<small>${auf ? 'Angelegt' : da ? 'Gehört dir' : taler(x[1])}</small></button>`; }).join('')}</div>
-    <h2>So verdienst du Taler</h2><ul class="liste lohn">${[['Gewertete Partie', L_.partie], ['Sieg, zusätzlich', L_.sieg], ['Thron erobert', L_.thron], ['Jeder Tag auf dem Thron', L_.throntag], ['Erfolg in Bronze, Silber, Gold', Object.values(L_.erfolg).join(' / ')], ['Turniersieg oder Monatspokal', L_.pokal], ['Spaßpartie, bei Sieg', `${L_.spass} / ${L_.spassSieg}`]].map(([a, b]) => `<li><div>${a}</div>${taler(b)}</li>`).join('')}</ul>
+    ${teile.map(([titel, art, l]) => `${titel ? `<h3>${titel}</h3>` : ''}<div class="waren w-${art}">${l.map(kachel).join('')}</div>`).join('')}
+    <h2>So verdienst du Taler</h2><ul class="liste lohn">${[['Gewertete Partie', L_.partie], ['Sieg, zusätzlich', L_.sieg], ['Niederlage: Trostpäckchen, zusätzlich', '5 bis 50'], ['Thron erobert', L_.thron], ['Jeder Tag auf dem Thron', L_.throntag], ['Erfolg in Bronze, Silber, Gold', Object.values(L_.erfolg).join(' / ')], ['Turniersieg oder Monatspokal', L_.pokal], ['Spaßpartie, bei Sieg', `${L_.spass} / ${L_.spassSieg}`]].map(([a, b]) => `<li><div>${a}</div>${taler(b)}</li>`).join('')}</ul>
     <p class="klein">Pro Tag zählen höchstens 10 gewertete Partien, davon 3 gegen dieselbe Person, und 3 Spaßpartien. Taler sind reines Spielgeld und bringen am Brett keinen Vorteil.</p>
     <h2>Dein Konto</h2><ul class="liste lohn">${Object.entries(c.ein).filter(([, n]) => n).map(([k, n]) => `<li><div>${EIN[k]}</div>${taler(`+${n}`)}</li>`).join('')}${c.aus ? `<li><div>Ausgegeben, verschenkt und verwettet</div>${taler(`−${c.aus}`)}</li>` : ''}<li><div><b>Guthaben</b></div>${taler(c.stand)}</li></ul>
     ${gs.length ? `<h2>Geschenke vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${esc(x.grund)}, ${wann(x.ts)}</p></div>${taler(x.n)}${S.admin === ich ? `<button class="b" data-a="geschenkweg" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
@@ -1026,7 +1082,7 @@ async function login(fehler) {
 }
 
 function start(pid) {
-  ich = pid; let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
+  ich = pid; neuGezeigt = false; let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
   app.innerHTML = '<p class="lade">Lade Partien …</p>';
   const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; schautGerade = null; gemeldet = null; reaktDa = null; if (dlg.open) dlg.close(); login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
@@ -1036,7 +1092,7 @@ function start(pid) {
       kontoC = gabenC = null;
       if (k === 'games') { W = berechne(S.games); L = Eh.leiter(W, store.now()); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
