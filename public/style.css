@@ -268,3 +268,4 @@ html:not([data-grund=keiner]) main .goldspur .b.voll{background:var(--gr);color:
 @media(max-width:760px){.chat .chatf{bottom:calc(62px + env(safe-area-inset-bottom))}body:has(.chatf input:focus) nav{display:none}body:has(.chatf input:focus) .chat .chatf{bottom:0}}
 #pchat{margin:14px 0}#pchat h3{margin:0 0 6px}#pchat .verlauf{max-height:240px;overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start}#pchat .klein{margin:0}
 .blase small{color:inherit}.verlauf li>a{flex:none;width:30px}main.chat{box-sizing:border-box;padding-bottom:0;min-height:calc(100dvh - 70px - env(safe-area-inset-top))}@media(max-width:760px){main.chat{padding-bottom:calc(62px + env(safe-area-inset-bottom))}}body:has(.chatf input:focus) main.chat{padding-bottom:0}
+.blase b em{font-style:normal;font-weight:400;color:var(--leise)}

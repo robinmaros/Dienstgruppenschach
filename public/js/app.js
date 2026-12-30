@@ -533,7 +533,7 @@ const akt = {
   chatstumm() { const an_ = merke.get('chatstumm') === 'ja'; merke.set('chatstumm', an_ ? '' : 'ja'); toast(an_ ? 'Du wirst wieder auf neue Nachrichten hingewiesen.' : 'Neue Nachrichten im Gruppenchat werden nur noch gezählt.'); render(); },
   async nachricht(v) {
     const [von, id] = v.split('|'), x = S.players[von]?.chat?.[id]; if (!x) return;
-    if (von !== ich && (S.admin !== ich || x.g)) return;
+    if (von !== ich && (S.admin !== ich || (x.g && !x.o))) return;
     if (await frage(von === ich ? 'Deine Nachricht löschen?' : `Nachricht von ${name(von)} löschen?`, 'Löschen', true)) tu({ [`players/${von}/chat/${id}`]: null }, 'Gelöscht.');
   },
   werte() {
@@ -574,7 +574,7 @@ const akt = {
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/fragen`]: r || null }, { ohne: 'Partien ohne Uhr: Züge werden bestätigt.', immer: 'Alle Züge werden bestätigt.' }[r] || 'Züge gehen direkt raus.'); };
   },
   ruhe() {
-    zeigeDlg(`<form><h2>Welche Reaktionen willst du sehen?</h2><fieldset>${wahl('r', [['', 'Alle'], ['zu', 'Nur vom Gegner'], ['alle', 'Keine']], ruhe(ich))}</fieldset><p class="klein">Bei „Keine“ meldet sich auch der Chat in Partien nicht mehr. Gilt für alle deine Partien, bis du es wieder änderst.</p><button class="b voll breit">Speichern</button></form>`);
+    zeigeDlg(`<form><h2>Welche Reaktionen willst du sehen?</h2><fieldset>${wahl('r', [['', 'Alle'], ['zu', 'Nur vom Gegner'], ['alle', 'Keine']], ruhe(ich))}</fieldset><p class="klein">Das gilt auch für Hinweise aus dem Chat der Partie. Gilt für alle deine Partien, bis du es wieder änderst.</p><button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/ruhe`]: r || null }, { zu: 'Reaktionen von Zuschauern sind aus.', alle: 'Alle Reaktionen sind aus.' }[r] || 'Du siehst wieder alle Reaktionen.'); };
   },
   analyse() { analyseStart(offen); },
@@ -648,8 +648,8 @@ function reaktMelde() {
 }
 
 // ---------- Chat ----------
-// Raum '' ist der Gruppenchat, sonst die Partie; dort schreiben und lesen nur die beiden Spieler
-const spielerVon = g => [g.w, g.b], raumText = raum => Ch.nachrichten(S.players, raum, raum ? spielerVon(S.games[raum]) : null);
+// Raum '' ist der Gruppenchat, sonst die Partie; dort schreiben und lesen alle mit
+const spielerVon = g => [g.w, g.b], raumText = raum => Ch.nachrichten(S.players, raum, raum && S.games[raum] ? spielerVon(S.games[raum]) : null, ich);
 const gelesen_ = () => { try { return JSON.parse(merke.get('chat-' + ich)) || {}; } catch { return {}; } };
 const ungelesen = raum => { const ab = gelesen_()[raum || 'alle'] || 0; return raumText(raum).filter(x => x.von !== ich && x.ts > ab).length; };
 function chatGelesen(raum) {
@@ -662,8 +662,8 @@ const tagName = t => { const d = x => new Date(x).toDateString(); return d(t) ==
 function chatListe(raum) {
   let tag = '', wer_ = null;
   return raumText(raum).map(x => {
-    const t = tagName(x.ts), neu = t !== tag, kopf_ = neu || wer_ !== x.von, mein = x.von === ich, gross = Ch.nurEmoji(x.t), art = Ta.emojiArt(x.t) && darfEmoji(x.von, x.t), darf = mein || (S.admin === ich && !raum); tag = t; wer_ = x.von;
-    return `${neu && !raum ? `<li class="tag">${t}</li>` : ''}<li class="${mein ? 'mein' : ''}${kopf_ ? ' erste' : ''}">${mein || raum ? '' : kopf_ ? `<a href="#spieler-${esc(x.von)}">${pbild(x.von, 'kl')}</a>` : '<i class="platz"></i>'}<div class="blase${gross ? ' gross' : ''}">${kopf_ && !mein && !raum ? `<b>${nm(x.von)}</b>` : ''}${art ? `<button class="spiel_" data-a="abspielen" data-v="${esc(x.t)}" aria-label="${esc(x.t)} abspielen">${esc(x.t)}</button>` : `<span>${esc(x.t)}</span>`}<small>${uhrzeit(x.ts)}${darf ? ` <button data-a="nachricht" data-v="${esc(x.von)}|${esc(x.id)}" aria-label="Nachricht löschen">Löschen</button>` : ''}</small></div></li>`;
+    const t = tagName(x.ts), neu = t !== tag, kopf_ = neu || wer_ !== x.von, mein = x.von === ich, gross = Ch.nurEmoji(x.t), art = Ta.emojiArt(x.t) && darfEmoji(x.von, x.t), darf = mein || (S.admin === ich && (!raum || S.players[x.von].chat[x.id].o)); tag = t; wer_ = x.von;
+    return `${neu && !raum ? `<li class="tag">${t}</li>` : ''}<li class="${mein ? 'mein' : ''}${kopf_ ? ' erste' : ''}">${mein ? '' : kopf_ ? `<a href="#spieler-${esc(x.von)}">${pbild(x.von, 'kl')}</a>` : '<i class="platz"></i>'}<div class="blase${gross ? ' gross' : ''}">${kopf_ && !mein ? `<b>${nm(x.von)}${raum && !spielerVon(S.games[raum]).includes(x.von) ? ' <em>schaut zu</em>' : ''}</b>` : ''}${art ? `<button class="spiel_" data-a="abspielen" data-v="${esc(x.t)}" aria-label="${esc(x.t)} abspielen">${esc(x.t)}</button>` : `<span>${esc(x.t)}</span>`}<small>${uhrzeit(x.ts)}${darf ? ` <button data-a="nachricht" data-v="${esc(x.von)}|${esc(x.id)}" aria-label="Nachricht löschen">Löschen</button>` : ''}</small></div></li>`;
   }).join('');
 }
 const chatFeld = (raum, hinweis) => `<form class="chatf" data-raum="${esc(raum)}"><button type="button" data-a="emojis" data-v="chat" aria-label="Emoji einfügen">😀</button><input name="t" maxlength="${Ch.MAX_ZEICHEN}" autocomplete="off" enterkeyhint="send" placeholder="${hinweis}" aria-label="${hinweis}"><button class="ab" aria-label="Senden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.500 21.500 12 3 3.500V10l12 2-12 2z"/></svg></button></form>`;
@@ -684,22 +684,23 @@ document.addEventListener('submit', async e => {
   const f = e.target.closest('.chatf'); if (!f) return; e.preventDefault();
   const t = Ch.sauber(f.t.value), raum = f.dataset.raum; if (!t || !ich) return;
   if (Date.now() - chatZeit < 700) return; chatZeit = Date.now();
-  if (raum && !(S.games[raum] && dabei(S.games[raum]))) return toast('Diese Partie gibt es nicht mehr.');
+  if (raum && !S.games[raum]) return toast('Diese Partie gibt es nicht mehr.');
   f.t.value = ''; f.t.focus(); const id = neueId(), basis = `players/${ich}/chat/`;
-  const ok = await tu({ ...Object.fromEntries(Ch.zuViel(S.players[ich]?.chat).map(x => [basis + x, null])), [basis + id]: { t, ts: store.TS, ...(raum ? { g: raum } : {}) } });
+  const ok = await tu({ ...Object.fromEntries(Ch.zuViel(S.players[ich]?.chat).map(x => [basis + x, null])), [basis + id]: { t, ts: store.TS, ...(raum ? { g: raum, o: true } : {}) } });
   if (!ok) { if (!f.t.value) f.t.value = t; return; }
   chatBild(raum, true); if (Ta.emojiArt(t) && darfEmoji(ich, t)) akt.abspielen(t);
-  if (raum) sag(gegner(S.games[raum]), name(ich), t, 'spiel-' + raum);
+  if (raum) sag(spielerVon(S.games[raum]).filter(p => p !== ich), name(ich), t, 'spiel-' + raum);
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && ($('#chat') || $('#pchat'))) { chatGelesen($('#chat') ? '' : offen); kopfNeu(); } });
 const kopfNeu = () => { const k = $('#kopf'); if (k) k.innerHTML = kopf(/^spiel(er)?-/.test(ansicht) ? '' : ansicht === 'elo' || ansicht === 'turnier' ? 'rangliste' : ansicht); };
 // Neue Nachrichten ansagen: im offenen Raum gar nicht, sonst kurz unten
 let chatDa = null;
 function chatMelde() {
-  const l = Object.entries(S.players).flatMap(([von, s]) => Object.entries(s.chat || {}).map(([id, x]) => ({ id, von, g: x.g || '', ts: x.ts, t: Ch.sauber(x.t) }))), neu = chatDa && l.filter(x => !chatDa.has(x.von + x.id) && x.von !== ich && x.t && (!x.g || (S.games[x.g] && dabei(S.games[x.g]) && spielerVon(S.games[x.g]).includes(x.von)))).sort((a, b) => a.ts - b.ts).at(-1);
+  const l = Object.entries(S.players).flatMap(([von, s]) => Object.entries(s.chat || {}).map(([id, x]) => ({ id, von, g: x.g || '', o: x.o, ts: x.ts, t: Ch.sauber(x.t) }))), neu = chatDa && l.filter(x => !chatDa.has(x.von + x.id) && x.von !== ich && x.t && (!x.g || (S.games[x.g] && (dabei(S.games[x.g]) || offen === x.g) && Ch.sichtbar(x, x.von, spielerVon(S.games[x.g]), ich)))).sort((a, b) => a.ts - b.ts).at(-1);
   chatDa = new Set(l.map(x => x.von + x.id)); if (!neu) return;
   const kurz = neu.t.length > 60 ? neu.t.slice(0, 58) + ' …' : neu.t, offenDa = neu.g ? offen === neu.g : ansicht === 'chat', art = Ta.emojiArt(neu.t) && darfEmoji(neu.von, neu.t);
-  if (neu.g && ruhe(ich) === 'alle') return;
+  // Wer am Brett Reaktionen abgestellt hat, wird auch vom Chat nicht gestört; lesen kann er ihn trotzdem
+  if (neu.g && dabei(S.games[neu.g]) && (ruhe(ich) === 'alle' || (ruhe(ich) && !spielerVon(S.games[neu.g]).includes(neu.von)))) return;
   if (offenDa) { if (art && !document.hidden) akt.abspielen(neu.t); if (neu.g) zeigeZuruf(neu.von, kurz, 4500); return; }
   if (!neu.g && merke.get('chatstumm') === 'ja') return;
   toast(`${name(neu.von)}: ${kurz}`, neu.g ? 'Zur Partie' : 'Zum Chat', () => location.hash = neu.g ? 'spiel-' + neu.g : 'chat');
@@ -1232,7 +1233,7 @@ function vSpiel(id) {
   const g = hole(id);
   if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
   if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${aufstieg(id) ? `<p><b>${aufstieg(id)}</b></p>` : ''}${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
-  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="zuschauer"></div><div id="wetten"></div><div id="reakt"></div><div class="reihe links" id="knoepfe"></div>${g.kind === 'online' && dabei(g) ? `<section id="pchat"><h3>Chat mit ${nm(gegner(g))}</h3><ul class="verlauf"></ul>${chatFeld(id, 'Nachricht schreiben')}<p class="klein">Nur ihr beide seht das, Zuschauer nicht.</p></section>` : ''}<div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
+  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="zuschauer"></div><div id="wetten"></div><div id="reakt"></div><div class="reihe links" id="knoepfe"></div>${g.kind === 'online' ? `<section id="pchat"><h3>Chat zur Partie</h3><ul class="verlauf"></ul>${chatFeld(id, 'Nachricht schreiben')}<p class="klein">Hier dürfen alle mitschreiben und mitlesen. Bitte keine Züge verraten.</p></section>` : ''}<div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
 }
 
 function vDesign() {

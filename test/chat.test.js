@@ -4,9 +4,10 @@ import { nachrichten, sauber, zuViel, nurEmoji, BEHALTEN, MAX_ZEICHEN } from '..
 import { EMOJI, emojiArt, besitzt, konto, gaben, preisVon } from '../public/js/taler.js';
 import { FREI } from '../public/js/emoji.js';
 import { readFileSync } from 'node:fs';
-const P = { a: { chat: { x: { t: 'Hallo', ts: 5 }, y: { t: 'privat', ts: 6, g: 'g1' } } }, b: { chat: { z: { t: ' Moin  zusammen ', ts: 3 }, w: { t: 'zurück', ts: 7, g: 'g1' } } }, c: { chat: { q: { t: 'reingerufen', ts: 8, g: 'g1' }, leer: { t: '  ', ts: 9 }, kaputt: { ts: 9 } } }, d: {} };
-test('Gruppe und Partie sind getrennt, Fremde kommen nicht in eine Partie', () => {
-  assert.deepEqual(nachrichten(P).map(x => x.t), ['Moin zusammen', 'Hallo']); assert.deepEqual(nachrichten(P, 'g1', ['a', 'b']).map(x => [x.von, x.t]), [['a', 'privat'], ['b', 'zurück']]); assert.deepEqual(nachrichten(null), []);
+const P = { a: { chat: { x: { t: 'Hallo', ts: 5 }, y: { t: 'privat', ts: 6, g: 'g1' } } }, b: { chat: { z: { t: ' Moin  zusammen ', ts: 3 }, w: { t: 'zurück', ts: 7, g: 'g1' } } }, c: { chat: { q: { t: 'reingerufen', ts: 8, g: 'g1' }, o: { t: 'offen', ts: 9, g: 'g1', o: true }, leer: { t: '  ', ts: 9 }, kaputt: { ts: 9 } } }, d: {} };
+test('Gruppe und Partie sind getrennt, alte Partienachrichten bleiben bei den Spielern', () => {
+  const l = ich => nachrichten(P, 'g1', ['a', 'b'], ich).map(x => x.t); assert.deepEqual(nachrichten(P).map(x => x.t), ['Moin zusammen', 'Hallo']); assert.deepEqual(nachrichten(null), []);
+  assert.deepEqual(l('a'), ['privat', 'zurück', 'offen']); assert.deepEqual(l('c'), ['offen']);
 });
 test('Text wird gesäubert und gekürzt', () => { assert.equal(sauber('a\n\n b\u202e c'), 'a b c'); assert.equal(sauber('x'.repeat(999)).length, MAX_ZEICHEN); assert.equal(sauber(null), ''); });
 test('Alte eigene Nachrichten fallen weg', () => {
