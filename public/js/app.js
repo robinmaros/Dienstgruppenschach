@@ -13,6 +13,7 @@ import * as Ps from './pass.js';
 import { saisonBild } from './saisonbilder.js';
 import { pidZu, sauber, namenFehler, naechsterPreis, hiess, ersterName, vomVerwalter } from './namen.js';
 import * as Ne from './neues.js';
+import * as Me from './meldung.js';
 import * as Fr from './frist.js';
 import { schnitt } from './start.js';
 import * as Em from './emoji.js';
@@ -485,6 +486,28 @@ const akt = {
       if (await tu({ [`players/${ich}/taler/kopf/${neueId()}`]: { auf: p, n, ts: store.TS } })) { toast(`${n} Taler auf ${name(p)} ausgesetzt.`); sag(p, 'Kopfgeld', `Auf dich sind jetzt ${kopfAuf(p)} Taler ausgesetzt.`, 'spieler-' + p, 'kopf'); }
     };
   },
+  melden() {
+    if (Me.meldungen(S.players, ich).filter(x => !x.st).length >= Me.HOECHSTENS) return toast('Du hast schon sehr viele offene Meldungen. Warte bitte erst auf eine Antwort.');
+    const v = Ne.NEUES[0][0], g = Me.geraet(navigator.userAgent, innerWidth, innerHeight), p = letztesSpiel && S.games[letztesSpiel] ? letztesSpiel : '';
+    zeigeDlg(`<form class="meldf"><h2>Idee oder Fehler</h2><fieldset><legend>Was möchtest du melden?</legend>${wahl('art', [['idee', 'Idee'], ['fehler', 'Fehler']], 'idee')}</fieldset><label class="feld">Beschreib es kurz<textarea name="t" required rows="5" maxlength="${Me.MAX}" placeholder="Bei einem Fehler: Was hast du gemacht, und was ist dann passiert?"></textarea></label><p class="klein">Das sehen in der App nur du und der Verwalter. Mitgeschickt werden: Version ${v}, ${g}${p ? ' und deine zuletzt geöffnete Partie' : ''}.</p><button class="b voll breit">Abschicken</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const d = new FormData(e.target), t = Me.text(d.get('t')), art = d.get('art'), kn = e.target.querySelector('.voll'); if (!t || kn.disabled) return; kn.disabled = true;
+      // Das Fenster bleibt bei einem Fehlschlag offen, damit der Text nicht verloren geht
+      if (!await tu({ [`players/${ich}/meldung/${neueId()}`]: { art, t, ts: store.TS, v, g, ...(p ? { p } : {}) } })) { kn.disabled = false; return; }
+      dlg.close(); toast('Danke, ist angekommen!', 'Ansehen', () => location.hash = 'ideen'); if (S.admin) sag(S.admin, art === 'idee' ? 'Neue Idee' : 'Neuer Fehler', `${name(ich)}: ${t.slice(0, 80)}`, 'ideen');
+    };
+  },
+  antworten(v) {
+    const x = Me.meldungen(S.players).find(x => `${x.von}/${x.id}` === v); if (!x || S.admin !== ich) return;
+    zeigeDlg(`<form class="meldf"><h2>${Me.ART[x.art]} von ${nm(x.von)}</h2><p class="mtext">${esc(x.t)}</p><fieldset><legend>Was passiert damit?</legend>${wahl('st', Object.entries(Me.STAND), x.st || 'geplant')}</fieldset><label class="feld">Antwort, wenn du magst<textarea name="a" rows="3" maxlength="${Me.MAX}">${esc(x.a)}</textarea></label><button class="b voll breit">Speichern</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const d = new FormData(e.target), st = d.get('st'), a = Me.text(d.get('a')), b = `players/${x.von}/meldung/${x.id}/`;
+      if (!S.players[x.von]?.meldung?.[x.id]) { dlg.close(); return toast('Die Meldung wurde inzwischen gelöscht.'); }
+      if (await tu({ [b + 'st']: st, [b + 'a']: a || null, [b + 'ats']: store.TS })) { dlg.close(); toast('Gespeichert.'); sag(x.von, 'Antwort auf deine Meldung', a || Me.STAND[st], 'ideen'); }
+    };
+  },
+  async meldweg(v) { const [p, id] = v.split('/'); if (await frage('Meldung löschen?', 'Löschen', true)) tu({ [`players/${p}/meldung/${id}`]: null }, 'Gelöscht.'); },
+  async meldkopie() { try { await navigator.clipboard.writeText(Me.alsText(Me.meldungen(S.players))); toast('Alles Offene ist kopiert, ohne Namen.'); } catch { toast('Kopieren ist hier nicht möglich.'); } },
   schenken(p) {
     zeigeDlg(`<form><h2>${p === ich ? 'Dir selbst' : nm(p)} Taler schenken</h2><fieldset><legend>Wie viel?</legend>${wahl('n', [10, 25, 50, 100, 200].map(n => [n, n]), 50)}</fieldset><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Kuchen mitgebracht"></label><p class="klein">Alle sehen das Geschenk mit Grund im Laden.</p><button class="b voll breit">Schenken</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
@@ -926,7 +949,7 @@ document.addEventListener('keydown', e => {
 
 // ---------- Ansichten ----------
 const kopf = tab => `<header><a class="marke" href="#spielen">${figur('w', 'n')}<b>Dienstgruppenschach</b></a>
-  <nav>${[['spielen', 'Spielen', 'p'], ['rangliste', 'Rangliste', 'k'], ['chat', 'Chat', ''], ['partien', 'Partien', 'r'], ['design', 'Design', 'q']].map(([h, t, f]) => { const n = h === 'spielen' ? anzahl() : h === 'chat' && tab !== 'chat' ? ungelesen('') : 0; return `<a href="#${h}"${tab === h ? ' aria-current="page"' : ''}>${f ? figur('w', f) : '<svg class="fig sprech" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 6h24a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H19l-9 7v-7H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/><path class="p" d="M13 17.500h.1M20 17.500h.1M27 17.500h.1"/></svg>'}<span>${t}</span>${n ? `<em>${n > 9 ? '9+' : n}</em>` : ''}</a>`; }).join('')}</nav>
+  <nav>${[['spielen', 'Spielen', 'p'], ['rangliste', 'Rangliste', 'k'], ['chat', 'Chat', ''], ['partien', 'Partien', 'r'], ['design', 'Design', 'q']].map(([h, t, f]) => { const n = h === 'spielen' ? anzahl() + neueMeldungen() + neueAntworten() : h === 'chat' && tab !== 'chat' ? ungelesen('') : 0; return `<a href="#${h}"${tab === h ? ' aria-current="page"' : ''}>${f ? figur('w', f) : '<svg class="fig sprech" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 6h24a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H19l-9 7v-7H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/><path class="p" d="M13 17.500h.1M20 17.500h.1M27 17.500h.1"/></svg>'}<span>${t}</span>${n ? `<em>${n > 9 ? '9+' : n}</em>` : ''}</a>`; }).join('')}</nav>
   <a class="geld" href="#laden" aria-label="${konto().stand} Taler, zum Laden"${tab === 'laden' ? ' aria-current="page"' : ''}>${taler(konto().stand)}</a><a class="ich" href="#spieler-${esc(ich)}" aria-label="Dein Profil"><span>${nm(ich)}</span><b>${elo(ich)}</b>${pbild(ich)}</a></header>
   ${store.demo ? '<p class="demo">Demo: Die Mitspieler sind erfunden, nichts wird gespeichert.</p>' : ''}${verbunden ? '' : '<p class="demo rot">Keine Verbindung. Neue Züge kommen gerade nicht an.</p>'}`;
 const meine = () => Object.entries(S.games).filter(([, g]) => g.status === 'live' && dabei(g)).sort(([, a], [, b]) => (b.turn === ich) - (a.turn === ich) || b.last - a.last);
@@ -946,8 +969,12 @@ const pending = () => Object.entries(S.games).filter(([, g]) => g.status === 'pe
 const anzahl = () => meine().filter(([, g]) => g.turn === ich).length + anMich().length + pending().filter(([, g]) => g.by !== ich).length;
 const ausgang = (g, p) => g.res === '1/2-1/2' ? 'Remis' : (g.res === '1-0') === (g.w === p) ? 'Sieg' : 'Niederlage';
 
+// Für den Verwalter: Meldungen ohne Antwort. Für alle anderen: Antworten, die auf diesem Gerät noch nicht angesehen wurden
+const neueMeldungen = () => S.admin === ich ? Me.meldungen(S.players).filter(x => !x.st && x.von !== ich).length : 0;
+const neueAntworten = () => { const ab = +merke.get('antwort-' + ich) || 0; return S.admin === ich || ansicht === 'ideen' ? 0 : Me.meldungen(S.players, ich).filter(x => x.st && x.ats > ab).length; };
 function hinweise() {
-  const l = [];
+  const l = [], nM = neueMeldungen(), nA = neueAntworten();
+  if (nM || nA) l.push(`<li class="ruf"><div><b>${nM ? nM === 1 ? 'Eine neue Meldung' : `${nM} neue Meldungen` : nA === 1 ? 'Antwort auf deine Meldung' : `${nA} Antworten auf deine Meldungen`}</b><p>Ideen und Fehler</p></div><div class="reihe"><a class="b voll" href="#ideen">Ansehen</a></div></li>`);
   if (dienst() && !meinGeraet() && !merke.get('pushspaeter') && (Pu.kann() ? Notification.permission !== 'denied' : Pu.apfel())) l.push(`<li class="ruf"><div><b>Benachrichtigungen</b><p>Erfahre sofort, wenn du dran bist, auch bei geschlossener App.</p></div><div class="reihe"><button class="b" data-a="pushspaeter">Nicht jetzt</button><button class="b voll" data-a="pushan">Einschalten</button></div></li>`);
   for (const [id, t] of Object.entries(turniere())) {
     if (t.status === 'offen' && !S.players[ich]?.dabei?.[id]) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Jeder gegen jeden, ${gemeldetFuer(id).length} angemeldet</p></div><div class="reihe"><button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button></div></li>`);
@@ -978,7 +1005,7 @@ function vSpielen() {
     ${ges.length ? `<h2>Gesucht</h2><p class="klein">Wer sie als Nächstes in einer gewerteten Partie schlägt, kassiert das Kopfgeld.</p><div class="steckbriefe">${ges.map(steckbrief).join('')}</div>` : ''}
     ${wettListe()}${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>${Ta.wettbar(g) && !S.players[ich]?.taler?.wette?.[id] ? 'Wetten offen' : `Zug ${Math.floor(g.n / 2) + 1}`}</small></li>`).join('')}</ul>` : ''}
   </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${pbild(p, '', true)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${beiname(p)}${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
-  <button class="b breit" data-a="einladen">Link teilen</button></section></main>`;
+  <button class="b breit" data-a="einladen">Link teilen</button><a class="b breit" href="#ideen">Idee vorschlagen oder Fehler melden</a></section></main>`;
 }
 akt.einladen = () => teile('Komm in unser Dienstgruppenschach! Den Gruppencode bekommst du von mir.');
 
@@ -1025,7 +1052,7 @@ function vRang() {
 }
 const verlauf = p => [...W.liste, ...W.spass, ...Object.entries(geteilt())].filter(([, g]) => !p || g.w === p || g.b === p).sort(([, a], [, b]) => b.end - a.end);
 const zeile = ([id, g]) => { const d = W.delta[id]; return `<li><a href="#spiel-${esc(id)}"><span class="paar"><b class="${g.res === '1-0' ? 'sieg' : ''}">${nm(g.w)}</b><small>${d ? vorz(d.w) : ''}</small></span><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><span class="paar re"><b class="${g.res === '0-1' ? 'sieg' : ''}">${nm(g.b)}</b><small>${d ? vorz(d.b) : ''}</small></span><small class="info">${g.kind === 'real' ? 'Am Brett' : g.kind === 'bot' ? `Gegen Bot${g.modus ? `, ${modusName(g)}` : ''}, ohne Wertung` : (g.modus ? `Spaßpartie ${modusName(g)}, ` : 'Online, ') + grund(g)} · ${wann(g.end)}</small></a></li>`; };
-let mehr = 40; akt.mehr = () => { mehr += 40; render(); };
+let letztesSpiel = null, mehr = 40; akt.mehr = () => { mehr += 40; render(); };
 const vPartien = () => { const l = verlauf(); return `<main><h1>Partien</h1>${l.length ? `<ul class="partien">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : '<p class="leer">Hier erscheinen alle beendeten Partien, online und am Brett.</p>'}</main>`; };
 
 function kurve(v) {
@@ -1051,7 +1078,7 @@ function vSpieler(p) {
   const admin = S.admin === ich;
   return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}${hiess(S.players[p].taler, store.now()) ? `<p>Hieß vorher ${esc(hiess(S.players[p].taler, store.now()))}</p>` : ''}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><a class="b" href="#ideen">Ideen und Fehler</a><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
@@ -1235,6 +1262,12 @@ function vLaden() {
     ${meineK.length ? `<h2>Deine Kopfgelder</h2><ul class="liste">${meineK.map(k => `<li><div><b>${nm(k.auf)}</b><p>${k.stand === 'offen' ? `offen bis ${new Date(k.bis).toLocaleDateString('de-DE')}` : k.stand === 'verfallen' ? 'nicht geholt, Taler zurück' : `kassiert von ${nm(k.wer)}`}</p></div>${taler(k.n)}</li>`).join('')}</ul>` : ''}
     ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>${{ offen: `läuft noch, Quote ${zahl(x.q)}`, gewonnen: 'gewonnen', verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}</p></div>${taler(x.stand === 'gewonnen' ? `+${x.aus - x.n}` : x.stand === 'verloren' ? `−${x.n}` : x.n)}</li>`).join('')}</ul>` : ''}</main>`;
 }
+function vIdeen() {
+  const admin = S.admin === ich, l = Me.meldungen(S.players, admin ? null : ich), alt = +merke.get('antwort-' + ich) || 0, neu = Math.max(0, ...l.filter(x => x.von === ich).map(x => x.ats)); if (neu > alt) merke.set('antwort-' + ich, neu);
+  const zeile = x => { const v = esc(`${x.von}/${x.id}`); return `<li class="meld"><p class="mkopf"><b>${Me.ART[x.art]}</b> ${admin ? `von ${nm(x.von)}, ` : ''}${wann(x.ts)}<span class="mst ${x.st}">${Me.STAND[x.st] || 'Offen'}</span></p><p class="mtext">${esc(x.t)}</p>${x.a ? `<p class="mantw"><b>Antwort</b>${esc(x.a)}</p>` : ''}${admin ? `<p class="klein">Version ${x.v}${x.g ? `, ${esc(x.g)}` : ''}${x.p && S.games[x.p] ? `, <a href="#spiel-${esc(x.p)}">zuletzt geöffnete Partie</a>` : ''}</p>` : ''}<div class="reihe links">${admin ? `<button class="b${x.st ? '' : ' voll'}" data-a="antworten" data-v="${v}">${x.st ? 'Antwort ändern' : 'Antworten'}</button>` : ''}<button class="b" data-a="meldweg" data-v="${v}">Löschen</button></div></li>`; };
+  return `<main><h1>Ideen und Fehler</h1><p>Dir fehlt etwas, oder etwas klappt nicht? Schreib es hier auf.</p><button class="b voll breit" data-a="melden">Idee oder Fehler melden</button>
+    <h2>${admin ? 'Alle Meldungen' : 'Deine Meldungen'}</h2>${admin && Me.offen(l).length ? '<p><button class="b" data-a="meldkopie">Offene als Text kopieren</button></p>' : ''}${l.length ? `<ul class="liste">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : `<p class="leer">${admin ? 'Noch hat niemand etwas gemeldet.' : 'Du hast noch nichts gemeldet.'}</p>`}</main>`;
+}
 // Jede Buchung einzeln, neueste zuerst
 function vAuszug() {
   const l = auszug(ich, { ...kontoDaten(), bot: S.players[ich]?.bot, titel: titel()[ich] || [] }), geg = x => nm(x.wer), ERG = { sieg: 'Sieg', remis: 'Remis', nieder: 'Niederlage' };
@@ -1279,7 +1312,7 @@ function render() {
   const neu = h !== ansicht; ansicht = h;
   if (neu) { ply = null; drehung = false; mehr = 40; }
   if (m?.[1] === 'spiel') {
-    const war = offen; offen = m[2]; const g = hole(offen);
+    const war = offen; offen = letztesSpiel = m[2]; const g = hole(offen);
     if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); schau(); return spielBild(); }
     app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
     if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); schau(); wachHalten(); spielBild(); }
@@ -1287,7 +1320,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'pass' ? vPass() : h === 'chat' ? vChat() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
