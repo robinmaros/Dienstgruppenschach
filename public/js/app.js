@@ -172,11 +172,31 @@ function nachZug(g, uci) {
   else if (c.isDraw() || c.isThreefoldRepetition()) Object.assign(neu, { status: 'done', why: 'remis', res: '1/2-1/2', end: store.TS });
   return neu;
 }
-async function ziehe(z) {
+// ---------- Schutz vor ungewollten Zügen ----------
+// Beim Wecken des Bildschirms landet die Berührung oft auf dem Brett. Darum bleibt er während der eigenen Partie an,
+// und wer nach langer Pause oder direkt nach dem Entsperren zieht, wird vorher gefragt.
+let wach = null, wachLaeuft = false, beruehrt = Date.now(), sichtbarSeit = 0, verdacht = false, vorschlag = null;
+async function wachHalten() {
+  const g = offen && $('#spiel') && S.games[offen], soll = !document.hidden && g?.status === 'live' && dabei(g) && (g.tc || Date.now() - beruehrt < 6e5); // ohne Uhr nach 10 Minuten wieder freigeben
+  if (!soll) { const w = wach; wach = null; return void w?.release().catch(() => {}); }
+  if (wach || wachLaeuft || !navigator.wakeLock) return; wachLaeuft = true;
+  try { const w = await navigator.wakeLock.request('screen'); wach = w; w.addEventListener('release', () => { if (wach === w) wach = null; }); } catch {} // etwa im Energiesparmodus
+  wachLaeuft = false;
+}
+document.addEventListener('pointerdown', () => { const t = Date.now(); verdacht = t - sichtbarSeit < 1500 || (!wach && t - beruehrt > 3e4); beruehrt = t; wachHalten(); }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sichtbarSeit = Date.now(); wachHalten(); });
+setInterval(wachHalten, 2e4);
+const fragt = g => { const f = S.players[ich]?.fragen; return verdacht || f === 'immer' || (f === 'ohne' && !g.tc); };
+const vorschlagJetzt = (id, g) => vorschlag?.id === id && vorschlag.n === g.n && g.status === 'live' && ply == null ? vorschlag : null;
+const FIGNAME = { k: 'König', q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer', p: 'Bauer' };
+const zugText = z => z.flags.includes('k') ? 'Kurze Rochade' : z.flags.includes('q') ? 'Lange Rochade' : `${FIGNAME[z.piece]} von ${z.from} nach ${z.to}${z.promotion ? `, wird ${FIGNAME[z.promotion]}` : ''}`;
+async function ziehe(z, sicher) {
   const id = offen, g = hole(id); if (!g || g.turn !== ich || g.status !== 'live') return;
   if (z.length > 1) { z = await umwandlung(z); if (!z) return render(); } else z = z[0];
   if (id === 'bot' && g.trainer && !await trainerSagtJa(g, z)) return render();
   if (hole(id)?.moves !== g.moves || hole(id).status !== 'live') return render();
+  if (!sicher && id !== 'bot' && fragt(g)) { vorschlag = { id, n: g.n, z, verdacht }; ply = null; return spielBild(); }
+  vorschlag = null;
   const neu = nachZug(g, z.from + z.to + (z.promotion || ''));
   ply = null; ton(330);
   if (id === 'bot') { botSetze(neu); return botDran(); }
@@ -482,6 +502,12 @@ const akt = {
     const e = REAKT[i], g = hole(offen); if (!e || !g || reaktSperre(g) > 0) return; reaktZeit = Date.now();
     tu({ [`players/${ich}/reakt`]: { g: offen, e, t: store.TS } }); dabei(g) ? zeigeReakt(ich, e) : zeigeZuruf(ich, e);
     const id = offen; setTimeout(() => offen === id && $('#spiel') && spielBild(), reaktSperre(g) + 30);
+  },
+  zugja() { const v = vorschlag; vorschlag = null; if (v && v.id === offen && v.n === hole(offen)?.n) ziehe([v.z], true); },
+  zugnein() { vorschlag = null; spielBild(); },
+  fragen() {
+    zeigeDlg(`<form><h2>Züge vor dem Abschicken bestätigen?</h2><fieldset>${wahl('r', [['', 'Aus'], ['ohne', 'Nur ohne Uhr'], ['immer', 'Immer']], S.players[ich]?.fragen || '')}</fieldset><p class="klein">Du siehst deinen Zug erst als Pfeil und tippst dann auf „Ziehen“. Auch bei „Aus“ fragt die App nach, wenn du gerade erst den Bildschirm entsperrt hast.</p><button class="b voll breit">Speichern</button></form>`);
+    dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/fragen`]: r || null }, { ohne: 'Partien ohne Uhr: Züge werden bestätigt.', immer: 'Alle Züge werden bestätigt.' }[r] || 'Züge gehen direkt raus.'); };
   },
   ruhe() {
     zeigeDlg(`<form><h2>Welche Reaktionen willst du sehen?</h2><fieldset>${wahl('r', [['', 'Alle'], ['zu', 'Nur vom Gegner'], ['alle', 'Keine']], ruhe(ich))}</fieldset><p class="klein">Gilt für alle deine Partien, bis du es wieder änderst.</p><button class="b voll breit">Speichern</button></form>`);
@@ -882,7 +908,7 @@ function vSpieler(p) {
   const admin = S.admin === ich;
   return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
@@ -904,12 +930,13 @@ function spielBild() {
   const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${pbild(p, '', true)}${wer(p, `<b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${istBot(p) ? '' : elo(p)}</span>`)}${m > 0 ? `<small>+${m}</small>` : ''}${dr(f)}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
   const a = !live && analysen.get(aKey(g))?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
-  const rat = live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
+  const vs = vorschlagJetzt(id, g), rat = vs ? vs.z.from + vs.z.to : live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
   setBrett({ gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
     schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
   else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}${dabei(g) && konto().partie[id] ? `<span class="auf">${taler(`+${konto().partie[id]}`)}</span>` : ''}`;
+  else if (vs) status = `<b>${zugText(vs.z)}?</b> ${vs.verdacht ? 'Die App fragt nach, falls das ein Versehen beim Entsperren war.' : ''}<span class="zugfrage"><button class="b" data-a="zugnein">Zurück</button><button class="b voll" data-a="zugja">Ziehen</button></span>`;
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
   else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : ''}`;
   else if (istBot(g.turn)) status = `<b>${nm(g.turn)} überlegt</b>`;
@@ -1031,7 +1058,7 @@ function render() {
     const war = offen; offen = m[2]; const g = hole(offen);
     if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); schau(); return spielBild(); }
     app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
-    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); schau(); spielBild(); }
+    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); schau(); wachHalten(); spielBild(); }
   } else {
     offen = null;
     const y = scrollY;
