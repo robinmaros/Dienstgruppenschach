@@ -1,0 +1,393 @@
+import CONFIG from '../config.js';
+import FIGUREN from '../vendor/figuren.js';
+import { Chess } from '../vendor/chess.js';
+import { berechne, START } from './elo.js';
+import { brett, miniBrett, figur } from './brett.js';
+
+const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const TAGE14 = 14 * 864e5;
+const ZEITEN = [[0, 0, 'Ohne Uhr'], [5, 0, '5 min'], [10, 0, '10 min'], [15, 10, '15 min + 10 s']];
+const WARUM = { matt: 'Schachmatt', patt: 'Patt', remis: 'Remis', aufgabe: 'Aufgabe', einigung: 'Remis vereinbart', zeit: 'Zeit abgelaufen' };
+const merke = { get: k => { try { return localStorage.getItem('dgs-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('dgs-' + k, v); } catch {} } };
+
+let store, ich = null, S = { players: {}, games: {}, offers: {}, presence: {}, admin: null }, W = berechne({}), abos = [], verbunden = true;
+let offen = null, ply = null, setBrett = null, gemeldet = null, ansicht = '';
+$('#figuren').innerHTML = FIGUREN;
+
+// ---------- Helfer ----------
+const name = p => S.players[p]?.name || 'Unbekannt';
+const nm = p => esc(name(p));
+const elo = p => W.stats[p]?.elo ?? START;
+const online = p => p === ich || !!S.presence[p];
+const punkt = p => `<span class="on${online(p) ? ' ja' : ''}" title="${online(p) ? 'online' : 'offline'}"></span>`;
+const gegner = g => g.w === ich ? g.b : g.w;
+const dabei = g => g.w === ich || g.b === ich;
+const aktive = () => Object.keys(S.players).filter(p => !S.players[p].off).sort((a, b) => name(a).localeCompare(name(b), 'de'));
+const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const zeitText = (tc, inc) => tc ? `${tc / 6e4} min${inc ? ` + ${inc / 1e3} s` : ''}` : 'ohne Uhr';
+const vorz = d => d > 0 ? '+' + d : d < 0 ? '−' + -d : '±0';
+const pidAus = n => n.trim().toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function wann(t) {
+  const d = (store.now() - t) / 6e4;
+  if (d < 1) return 'gerade eben';
+  if (d < 60) return `vor ${Math.floor(d)} min`;
+  if (d < 1440) return `vor ${Math.floor(d / 60)} Std.`;
+  if (d < 10080) { const n = Math.floor(d / 1440); return n === 1 ? 'vor 1 Tag' : `vor ${n} Tagen`; }
+  return new Date(t).toLocaleDateString('de-DE');
+}
+const cache = new Map();
+function partie(moves) {
+  if (cache.has(moves)) return cache.get(moves);
+  const c = new Chess(), fens = [c.fen()], zuege = [];
+  let ok = true;
+  try { for (const z of (moves || '').split(' ').filter(Boolean)) { const m = c.move({ from: z.slice(0, 2), to: z.slice(2, 4), promotion: z[4] }); zuege.push(m); fens.push(c.fen()); } } catch { ok = false; }
+  const r = { c, fens, zuege, ok }; cache.set(moves, r);
+  if (cache.size > 80) cache.delete(cache.keys().next().value);
+  return r;
+}
+function rang() {
+  const ids = aktive(), g = ids.filter(p => W.stats[p]?.spiele).sort((a, b) => elo(b) - elo(a) || W.stats[b].spiele - W.stats[a].spiele);
+  let platz = 0, letzte = null; const plaetze = {};
+  g.forEach((p, i) => { if (elo(p) !== letzte) { platz = i + 1; letzte = elo(p); } plaetze[p] = platz; });
+  return { gewertet: g, ohne: ids.filter(p => !W.stats[p]?.spiele), plaetze };
+}
+let tId;
+function toast(text, knopf, fn) {
+  const t = $('#toast'); clearTimeout(tId);
+  t.innerHTML = `<span>${esc(text)}</span>${knopf ? `<button type="button">${esc(knopf)}</button>` : ''}`;
+  if (knopf) t.querySelector('button').onclick = () => { t.className = ''; fn(); };
+  t.className = 'da'; tId = setTimeout(() => t.className = '', knopf ? 9000 : 3500);
+}
+let ac;
+addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); ac.resume(); } catch {} });
+function ton(...f) {
+  if (!ac || merke.get('ton') === 'aus') return;
+  f.forEach((h, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .11; o.type = 'triangle'; o.frequency.value = h; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .12); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .13); });
+}
+async function tu(m, ok) {
+  try { await store.update(m); if (ok) toast(ok); return true; }
+  catch (e) { console.warn(e); toast(/permission/i.test(e.message) ? 'Das ging nicht mehr. Der Stand hat sich inzwischen geändert.' : 'Keine Verbindung. Bitte noch einmal versuchen.'); render(); return false; }
+}
+async function teile(text, hash = '') {
+  const url = location.href.split('#')[0] + hash;
+  try { if (navigator.share) return await navigator.share({ text, url }); await navigator.clipboard.writeText(`${text} ${url}`); toast('Text mit Link kopiert.'); }
+  catch (e) { if (e.name !== 'AbortError') toast('Teilen ist hier nicht möglich.'); }
+}
+
+// ---------- Uhr ----------
+const farbe = (g, p) => g.w === p ? 'w' : 'b';
+function rest(g, f) {
+  const t = f === 'w' ? g.wt : g.bt;
+  return g.status === 'live' && g.n >= 2 && farbe(g, g.turn) === f ? t - Math.max(0, store.now() - g.last) : t;
+}
+const uhr = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const abgelaufen = g => g.status === 'live' && g.kind === 'online' && g.n >= 2 && (g.tc ? rest(g, farbe(g, g.turn)) < -400 : store.now() - g.last > TAGE14);
+function zeitEnde(id, g) {
+  const verl = farbe(g, g.turn), sieger = verl === 'w' ? 'b' : 'w';
+  const feld = partie(g.moves).c.fen().split(' ')[0].replace(/[^a-z]/gi, '');
+  const nurKoenig = [...feld].filter(x => sieger === 'w' ? x < 'a' : x > 'Z').length === 1;
+  return tu({ ['games/' + id]: { ...g, status: 'done', why: 'zeit', res: nurKoenig ? '1/2-1/2' : verl === 'w' ? '0-1' : '1-0', end: store.TS } });
+}
+const laufend = new Set();
+setInterval(() => {
+  if (!ich) return;
+  for (const el of document.querySelectorAll('[data-uhr]')) {
+    const g = S.games[offen]; if (!g) break;
+    const r = rest(g, el.dataset.uhr); el.textContent = uhr(r); el.classList.toggle('knapp', r < 3e4 && g.status === 'live');
+  }
+  for (const [id, g] of Object.entries(S.games)) if (g.tc && dabei(g) && abgelaufen(g) && !laufend.has(id)) { laufend.add(id); zeitEnde(id, g).then(ok => { if (!ok) setTimeout(() => laufend.delete(id), 3000); }); }
+}, 250);
+
+// ---------- Aktionen ----------
+async function ziehe(z) {
+  const id = offen, g = S.games[id]; if (!g || g.turn !== ich || g.status !== 'live') return;
+  if (z.length > 1) { z = await umwandlung(z); if (!z) return render(); } else z = z[0];
+  const f = farbe(g, ich), uci = z.from + z.to + (z.promotion || ''), moves = (g.moves + ' ' + uci).trim(), c = partie(moves).c;
+  const neu = { ...g, moves, n: g.n + 1, turn: gegner(g), last: store.TS };
+  if (g.tc && g.n >= 2) { const r = rest(g, f); if (r <= 0) return; neu[f + 't'] = Math.round(r) + g.inc; }
+  if (g.draw && g.draw !== ich) delete neu.draw;
+  if (c.isCheckmate()) Object.assign(neu, { status: 'done', why: 'matt', res: f === 'w' ? '1-0' : '0-1', end: store.TS });
+  else if (c.isStalemate()) Object.assign(neu, { status: 'done', why: 'patt', res: '1/2-1/2', end: store.TS });
+  else if (c.isDraw() || c.isThreefoldRepetition()) Object.assign(neu, { status: 'done', why: 'remis', res: '1/2-1/2', end: store.TS });
+  ply = null; ton(330); tu({ ['games/' + id]: neu });
+}
+const umwandlung = zs => new Promise(r => {
+  const f = zs[0].color;
+  zeigeDlg(`<h2>Umwandeln in</h2><div class="umw">${['q', 'r', 'b', 'n'].map(p => `<button type="button" value="${p}" aria-label="${{ q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer' }[p]}">${figur(f, p)}</button>`).join('')}</div>`);
+  let w = null;
+  dlg.querySelectorAll('.umw button').forEach(b => b.onclick = () => { w = zs.find(z => z.promotion === b.value); dlg.close(); });
+  dlg.addEventListener('close', () => r(w), { once: true });
+});
+function zeigeDlg(html) { dlg.innerHTML = html + '<button type="button" class="zu" data-a="zu" aria-label="Schließen">×</button>'; if (!dlg.open) dlg.showModal(); }
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+const frage = (text, ja, gefahr) => new Promise(r => {
+  zeigeDlg(`<h2>${esc(text)}</h2><div class="reihe"><button type="button" class="b" data-a="zu">Abbrechen</button><button type="button" class="b ${gefahr ? 'rot' : 'voll'}" id="ja">${esc(ja)}</button></div>`);
+  let ok = false; $('#ja').onclick = () => { ok = true; dlg.close(); };
+  dlg.addEventListener('close', () => r(ok), { once: true });
+});
+const wahl = (n, liste, wert) => `<div class="seg">${liste.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}"${String(v) === String(wert) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+const gegnerWahl = (p, alle) => `<label class="feld">Gegner<select name="p" id="f-gegner" required>${alle ? '<option value="*">Alle – wer zuerst annimmt</option>' : p ? '' : '<option value="">Bitte wählen</option>'}${aktive().filter(x => x !== ich).map(x => `<option value="${esc(x)}"${x === p ? ' selected' : ''}>${nm(x)} (${elo(x)})${online(x) ? ' · online' : ''}</option>`).join('')}</select></label>`;
+
+const akt = {
+  zu: () => dlg.close(),
+  fordern(p) {
+    zeigeDlg(`<form><h2>Herausfordern</h2>${gegnerWahl(p, true)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr bis zu 14 Tage pro Zug, gut zum Weiterspielen über mehrere Schichten.</p><button class="b voll breit">Herausforderung senden</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const d = new FormData(e.target), z = ZEITEN[d.get('t')], to = d.get('p'); merke.set('zeit', d.get('t')); dlg.close();
+      if (await tu({ ['offers/' + neueId()]: { from: ich, to, col: d.get('c'), tc: z[0] * 6e4, inc: z[1] * 1e3, ts: store.TS } }))
+        toast(to === '*' ? 'Herausforderung an alle gesendet.' : `${name(to)} ist herausgefordert.`, 'Bescheid geben', () => teile(`${name(ich)} fordert ${to === '*' ? 'euch' : 'dich'} zum Schach heraus!`));
+    };
+  },
+  annehmen(id) {
+    const o = S.offers[id]; if (!o) return;
+    const w = o.col === 'w' || (o.col === 'r' && Math.random() < .5) ? o.from : ich;
+    return tu({ ['offers/' + id]: null, ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS } })
+      .then(ok => { if (ok) location.hash = 'spiel-' + id; });
+  },
+  weg: id => tu({ ['offers/' + id]: null }, S.offers[id]?.from === ich ? 'Zurückgezogen.' : 'Abgelehnt.'),
+  eintragen(p) {
+    zeigeDlg(`<form><h2>Ergebnis eintragen</h2>${gegnerWahl(p)}<fieldset><legend>Wie ging es aus?</legend>${wahl('e', [['s', 'Gewonnen'], ['u', 'Remis'], ['n', 'Verloren']], 's')}</fieldset><fieldset><legend>Du hattest</legend>${wahl('c', [['w', 'Weiß'], ['b', 'Schwarz']], 'w')}</fieldset><p class="klein">Das Ergebnis zählt, sobald dein Gegner es in der App bestätigt.</p><button class="b voll breit">Eintragen</button></form>`);
+    dlg.querySelector('form').onsubmit = e => {
+      e.preventDefault(); const d = new FormData(e.target), g = d.get('p'), c = d.get('c'), r = d.get('e'); dlg.close();
+      tu({ ['games/' + neueId()]: { kind: 'real', status: 'pending', w: c === 'w' ? ich : g, b: c === 'w' ? g : ich, by: ich, res: r === 'u' ? '1/2-1/2' : (r === 's') === (c === 'w') ? '1-0' : '0-1', end: store.TS } }, `Eingetragen. ${name(g)} muss noch bestätigen.`);
+    };
+  },
+  bestaetigen: id => tu({ ['games/' + id]: { ...S.games[id], status: 'done' } }, 'Bestätigt, die Rangliste ist aktualisiert.'),
+  async verwerfen(id) { if (await frage(S.games[id].by === ich ? 'Eintrag zurückziehen?' : 'Dieses Ergebnis ablehnen?', S.games[id].by === ich ? 'Zurückziehen' : 'Ablehnen', true)) tu({ ['games/' + id]: null }, 'Entfernt.'); },
+  async aufgeben() { const id = offen; if (await frage('Partie aufgeben?', 'Aufgeben', true)) { const g = S.games[id]; if (g?.status === 'live') tu({ ['games/' + id]: { ...g, status: 'done', why: 'aufgabe', res: g.w === ich ? '0-1' : '1-0', end: store.TS } }); } },
+  async abbrechen() { const id = offen; if (await frage('Partie ohne Wertung abbrechen?', 'Partie abbrechen', true) && await tu({ ['games/' + id]: null }, 'Abgebrochen.')) location.hash = 'spielen'; },
+  remis() {
+    const g = S.games[offen];
+    if (g.draw && g.draw !== ich) return tu({ ['games/' + offen]: { ...g, status: 'done', why: 'einigung', res: '1/2-1/2', end: store.TS } });
+    return tu({ ['games/' + offen]: { ...g, draw: ich } }, 'Remis angeboten.');
+  },
+  sieg: () => zeitEnde(offen, S.games[offen]),
+  erinnern: () => teile('Du bist am Zug in unserer Schachpartie!', '#spiel-' + offen),
+  revanche() {
+    const g = S.games[offen], p = gegner(g);
+    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS } }, `Revanche an ${name(p)} gesendet.`);
+  },
+  ply(n) { const p = partie(S.games[offen].moves).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
+  drehen() { drehung = !drehung; spielBild(); },
+  async pgn() {
+    const g = S.games[offen], c = partie(g.moves).c;
+    c.setHeader('White', name(g.w)); c.setHeader('Black', name(g.b)); c.setHeader('Result', g.res || '*'); c.setHeader('Event', 'Dienstgruppenschach');
+    try { await navigator.clipboard.writeText(c.pgn()); toast('PGN kopiert, z. B. zur Analyse bei Lichess.'); } catch { toast('Kopieren ist hier nicht möglich.'); }
+  },
+  async loeschen(id) { if (await frage('Partie endgültig löschen? Die Rangliste wird neu berechnet.', 'Löschen', true) && await tu({ ['games/' + id]: null }, 'Gelöscht.')) location.hash = 'partien'; },
+  async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
+  aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
+  ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
+  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; abos.forEach(f => f()); abos = []; const p = ich; ich = null; gemeldet = null; await store.abmelden(p).catch(() => {}); login(); },
+};
+let drehung = false;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  akt[b.dataset.a]?.(b.dataset.v);
+});
+document.addEventListener('keydown', e => {
+  if (!offen || dlg.open || !S.games[offen]?.moves) return;
+  const n = ply ?? partie(S.games[offen].moves).zuege.length;
+  if (e.key === 'ArrowLeft') akt.ply(n - 1); if (e.key === 'ArrowRight') akt.ply(n + 1);
+});
+
+// ---------- Ansichten ----------
+const kopf = tab => `<header><a class="marke" href="#spielen">${figur('w', 'n')}<b>Dienstgruppenschach</b></a>
+  <nav>${[['spielen', 'Spielen', 'p'], ['rangliste', 'Rangliste', 'k'], ['partien', 'Partien', 'r']].map(([h, t, f]) => `<a href="#${h}"${tab === h ? ' aria-current="page"' : ''}>${figur('w', f)}<span>${t}</span>${h === 'spielen' && anzahl() ? `<em>${anzahl()}</em>` : ''}</a>`).join('')}</nav>
+  <a class="ich" href="#spieler-${esc(ich)}"><span>${nm(ich)}</span><b>${elo(ich)}</b></a></header>
+  ${store.demo ? '<p class="demo">Demo: Die Mitspieler sind erfunden, nichts wird gespeichert.</p>' : ''}${verbunden ? '' : '<p class="demo rot">Keine Verbindung. Neue Züge kommen gerade nicht an.</p>'}`;
+const meine = () => Object.entries(S.games).filter(([, g]) => g.status === 'live' && dabei(g)).sort(([, a], [, b]) => (b.turn === ich) - (a.turn === ich) || b.last - a.last);
+const anMich = () => Object.entries(S.offers).filter(([, o]) => o.from !== ich && (o.to === ich || o.to === '*')).sort(([, a], [, b]) => b.ts - a.ts);
+const vonMir = () => Object.entries(S.offers).filter(([, o]) => o.from === ich);
+const pending = () => Object.entries(S.games).filter(([, g]) => g.status === 'pending' && dabei(g));
+const anzahl = () => meine().filter(([, g]) => g.turn === ich).length + anMich().length + pending().filter(([, g]) => g.by !== ich).length;
+const ausgang = (g, p) => g.res === '1/2-1/2' ? 'Remis' : (g.res === '1-0') === (g.w === p) ? 'Sieg' : 'Niederlage';
+
+function vSpielen() {
+  const m = meine(), an = anMich(), von = vonMir(), pe = pending();
+  const zuTun = [
+    ...an.map(([id, o]) => `<li class="ruf"><div><b>${nm(o.from)}</b> <span class="z">${elo(o.from)}</span><p>fordert ${o.to === '*' ? 'alle' : 'dich'} heraus, ${zeitText(o.tc, o.inc)}${o.col === 'r' ? '' : `, du spielst ${o.col === 'w' ? 'Schwarz' : 'Weiß'}`}</p></div><div class="reihe">${o.to === '*' ? '' : `<button class="b" data-a="weg" data-v="${esc(id)}">Ablehnen</button>`}<button class="b voll" data-a="annehmen" data-v="${esc(id)}">Annehmen</button></div></li>`),
+    ...pe.filter(([, g]) => g.by !== ich).map(([id, g]) => `<li class="ruf"><div><b>${nm(g.by)}</b><p>hat eingetragen: ${{ Sieg: 'Du hast gewonnen', Niederlage: 'Du hast verloren', Remis: 'Remis' }[ausgang(g, ich)]}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Stimmt nicht</button><button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`),
+  ].join('');
+  const wart = [...von.map(([id, o]) => `<li><div><b>${o.to === '*' ? 'Alle' : nm(o.to)}</b><p>herausgefordert ${wann(o.ts)}, ${zeitText(o.tc, o.inc)}</p></div><button class="b" data-a="weg" data-v="${esc(id)}">Zurückziehen</button></li>`),
+    ...pe.filter(([, g]) => g.by === ich).map(([id, g]) => `<li><div><b>${nm(gegner(g))}</b><p>muss bestätigen: ${ausgang(g, ich)} für dich</p></div><button class="b" data-a="verwerfen" data-v="${esc(id)}">Zurückziehen</button></li>`)].join('');
+  const andere = Object.entries(S.games).filter(([, g]) => g.status === 'live' && !dabei(g));
+  const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
+  return `<main class="zwei"><section>
+    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button></div>
+    ${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
+    <h2>Deine Partien</h2>
+    ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(partie(g.moves).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>Zug ${Math.floor(g.n / 2) + 1}, ${wann(g.last)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
+    ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
+    ${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>Zug ${Math.floor(g.n / 2) + 1}</small></li>`).join('')}</ul>` : ''}
+  </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${punkt(p)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b> <span class="z">${elo(p)}</span></a><button class="b" data-a="fordern" data-v="${esc(p)}">Fordern</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
+  <button class="b breit" data-a="einladen">Link teilen</button></section></main>`;
+}
+akt.einladen = () => teile('Komm in unser Dienstgruppenschach! Den Gruppencode bekommst du von mir.');
+
+const form = l => `<span class="form" aria-label="Letzte Partien: ${l.join(' ')}">${l.map(x => `<i class="${x}">${x}</i>`).join('')}</span>`;
+function vRang() {
+  const r = rang();
+  const [eins, ...rest] = r.gewertet;
+  const zahl = p => { const s = W.stats[p]; return `${s.s} S, ${s.u} U, ${s.n} N`; };
+  return `<main><h1>Rangliste</h1>${eins ? `<a class="erster" href="#spieler-${esc(eins)}">${figur('w', 'k')}<div><span>Platz 1</span><b>${nm(eins)}</b><small>${zahl(eins)}</small>${form(W.stats[eins].letzte)}</div><strong>${elo(eins)}</strong></a>
+    <ol class="rang">${rest.map(p => `<li${p === ich ? ' class="ich"' : ''}><a href="#spieler-${esc(p)}"><span class="pl">${r.plaetze[p]}</span><span class="wer"><b>${nm(p)}</b><small>${zahl(p)}</small></span>${form(W.stats[p].letzte)}<strong>${elo(p)}</strong></a></li>`).join('')}</ol>`
+    : '<p class="leer">Noch keine gewertete Partie. Nach dem ersten Ergebnis steht hier die Rangliste.</p>'}
+    ${r.ohne.length ? `<h2>Noch ohne Partie</h2><p>${r.ohne.map(p => `<a href="#spieler-${esc(p)}">${nm(p)}</a>`).join(', ')}</p>` : ''}
+    <p class="klein">Alle starten mit ${START} Punkten. In den ersten 10 Partien bewegt sich die Wertung doppelt so stark, damit sich jeder schnell einpendelt.</p></main>`;
+}
+const zeile = ([id, g]) => { const d = W.delta[id]; return `<li><a href="#spiel-${esc(id)}"><span class="paar"><b class="${g.res === '1-0' ? 'sieg' : ''}">${nm(g.w)}</b><small>${vorz(d.w)}</small></span><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><span class="paar re"><b class="${g.res === '0-1' ? 'sieg' : ''}">${nm(g.b)}</b><small>${vorz(d.b)}</small></span><small class="info">${g.kind === 'real' ? 'Am Brett' : 'Online, ' + (WARUM[g.why] || '')} · ${wann(g.end)}</small></a></li>`; };
+let mehr = 40; akt.mehr = () => { mehr += 40; render(); };
+const vPartien = () => { const l = [...W.liste].reverse(); return `<main><h1>Partien</h1>${l.length ? `<ul class="partien">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : '<p class="leer">Hier erscheinen alle beendeten Partien, online und am Brett.</p>'}</main>`; };
+
+function kurve(v) {
+  if (v.length < 3) return '';
+  const lo = Math.min(...v), hi = Math.max(...v), y = e => 92 - (e - lo) / (hi - lo || 1) * 72, x = i => 2 + i / (v.length - 1) * 296;
+  const pts = v.map((e, i) => `${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
+  return `<figure class="kurve"><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Elo-Verlauf von ${v[0]} bis ${v.at(-1)}"><polygon points="2,100 ${pts} 298,100"/><polyline points="${pts}"/></svg><figcaption><span>Tiefststand <b>${lo}</b></span><span>Höchststand <b>${hi}</b></span></figcaption></figure>`;
+}
+function vSpieler(p) {
+  if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
+  const s = W.stats[p], r = rang().plaetze[p], l = [...W.liste].reverse().filter(([, g]) => g.w === p || g.b === p);
+  const d = { Sieg: 0, Remis: 0, Niederlage: 0 }; if (p !== ich) l.filter(([, g]) => dabei(g)).forEach(([, g]) => d[ausgang(g, ich)]++);
+  const admin = S.admin === ich;
+  return `<main><div class="profil"><div><h1>${nm(p)}</h1><p>${r ? `Platz ${r}` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${p !== ich && d.Sieg + d.Remis + d.Niederlage ? `<p>Gegen dich: du ${d.Sieg}, Remis ${d.Remis}, ${nm(p)} ${d.Niederlage}</p>` : ''}</div><strong>${elo(p)}</strong></div>
+    ${s ? kurve(s.verlauf) : ''}
+    <div class="reihe links">${p === ich ? `<button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button>`}</div>
+    ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}</div>` : ''}</main>`;
+}
+
+const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+function spielBild() {
+  const id = offen, g = S.games[id], el = $('#spiel'); if (!g || !el) return;
+  const P = partie(g.moves), n = P.zuege.length, i = ply ?? n, live = g.status === 'live', d = W.delta[id];
+  const unten = (g.b === ich) !== drehung ? 'b' : 'w', oben = unten === 'w' ? 'b' : 'w';
+  const c = i === n ? P.c : new Chess(P.fens[i]);
+  let mat = 0; for (const x of P.fens[i].split(' ')[0]) if (WERT[x.toLowerCase()]) mat += WERT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
+  const leiste = f => { const p = g[f], m = f === 'w' ? mat : -mat; return `<div class="spieler${live && g.turn === p ? ' zug' : ''}">${punkt(p)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b> <span class="z">${elo(p)}</span></a>${m > 0 ? `<small>+${m}</small>` : ''}${d ? `<small class="d">${vorz(d[f])} Elo</small>` : ''}${g.tc ? `<time data-uhr="${f}">${uhr(rest(g, f))}</time>` : ''}</div>`; };
+  $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
+  setBrett({ fen: P.fens[i], flip: unten === 'b', letzter: i ? [P.zuege[i - 1].from, P.zuege[i - 1].to] : null, still: ply != null,
+    schach: c.isCheck() ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
+  let status = '';
+  if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
+  else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${WARUM[g.why] || ''}`;
+  else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
+  else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : ''}`;
+  else status = `<b>${nm(g.turn)} ist am Zug</b> ${g.draw === ich ? 'Remis ist angeboten.' : g.tc ? '' : 'seit ' + wann(g.last).replace('vor ', '').replace('gerade eben', 'eben')}`;
+  $('#status').innerHTML = status; $('#status').className = live ? g.turn === ich ? 'dran' : '' : 'ende';
+  const wahlB = (a, t, k = '', v = '') => `<button class="b ${k}" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
+  $('#knoepfe').innerHTML = live && dabei(g) ? [
+    abgelaufen(g) && g.turn !== ich ? wahlB('sieg', 'Sieg wegen Zeit beanspruchen', 'voll') : '',
+    g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
+    g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
+    g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (S.admin === ich ? wahlB('loeschen', 'Löschen', '', id) : '');
+  const DE = { K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S' };
+  const zl = $('#zuege'); zl.innerHTML = P.zuege.map((z, k) => `${k % 2 ? '' : `<i>${k / 2 + 1}.</i>`}<button data-a="ply" data-v="${k + 1}"${k + 1 === i ? ' aria-current="true"' : ''}>${esc(z.san.replace(/[KQRBN]/g, x => DE[x]))}</button>`).join('') || '<small>Noch kein Zug</small>';
+  const cur = zl.querySelector('[aria-current]'); if (cur) { zl.scrollLeft = cur.offsetLeft - zl.clientWidth / 2; zl.scrollTop = cur.offsetTop - zl.clientHeight / 2; }
+  for (const [q, v, aus] of [['#anf', 0, !i], ['#zur', i - 1, !i], ['#vor', i + 1, i === n], ['#endl', n, i === n]]) { $(q).dataset.v = v; $(q).disabled = aus; }
+}
+function vSpiel(id) {
+  const g = S.games[id];
+  if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
+  if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
+  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><div class="reihe links" id="knoepfe"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
+}
+
+function render() {
+  if (!ich) return;
+  const h = decodeURIComponent(location.hash.slice(1)) || 'spielen', m = h.match(/^(spiel|spieler)-(.+)$/);
+  const neu = h !== ansicht; ansicht = h;
+  if (neu) { ply = null; drehung = false; mehr = 40; }
+  if (m?.[1] === 'spiel') {
+    const war = offen; offen = m[2]; const g = S.games[offen];
+    if (g?.kind === 'online' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); return spielBild(); }
+    app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
+    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe); spielBild(); }
+  } else {
+    offen = null;
+    const y = scrollY;
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vRang() : h === 'partien' ? vPartien() : vSpielen());
+    if (!neu) scrollTo(0, y);
+  }
+  if (neu) scrollTo(0, 0);
+}
+addEventListener('hashchange', () => { $('#toast').className = ''; if (dlg.open) dlg.close(); render(); });
+
+// Neues melden: Zug des Gegners, Herausforderung, Ergebnis
+function melde() {
+  const jetzt = new Map();
+  for (const [id, g] of meine()) if (g.turn === ich) jetzt.set('g' + id + g.n, [g.n ? `${name(gegner(g))} hat gezogen.` : `Partie gegen ${name(gegner(g))} hat begonnen.`, 'Zur Partie', 'spiel-' + id]);
+  for (const [id, o] of anMich()) jetzt.set('o' + id, [`${name(o.from)} fordert ${o.to === '*' ? 'alle' : 'dich'} heraus.`, 'Ansehen', 'spielen']);
+  for (const [id, g] of pending()) if (g.by !== ich) jetzt.set('p' + id, [`${name(g.by)} hat ein Ergebnis eingetragen.`, 'Ansehen', 'spielen']);
+  for (const [id, g] of Object.entries(S.games)) if (g.status === 'live' && dabei(g)) jetzt.set('l' + id, null);
+  if (gemeldet) for (const [k, v] of jetzt) if (!gemeldet.has(k)) {
+    if (!v) { if (S.games[k.slice(1)].turn !== ich) toast(`${name(gegner(S.games[k.slice(1)]))} hat angenommen.`, 'Zur Partie', () => location.hash = 'spiel-' + k.slice(1)); continue; }
+    ton(440, 587); navigator.vibrate?.(80);
+    if (v[2] !== 'spiel-' + offen && !(v[2] === 'spielen' && ansicht === 'spielen')) toast(v[0], v[1], () => location.hash = v[2]);
+  }
+  gemeldet = new Set(jetzt.keys());
+  const n = anzahl(); document.title = (n ? `(${n}) ` : '') + 'Dienstgruppenschach';
+  if (n) navigator.setAppBadge?.(n).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
+}
+
+// ---------- Anmeldung ----------
+async function login(fehler) {
+  const mitglied = await store.istMitglied(), neuGruppe = !mitglied && !await store.gegruendet();
+  const huelle = t => { app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Dienstgruppenschach</h1>${t}</div></div>`; };
+  if (!mitglied) {
+    huelle(`<form id="f"><p>${neuGruppe ? 'Du bist die erste Person hier. Leg einen Gruppencode fest, den nur eure Dienstgruppe kennt. Du wirst damit Verwalter.' : 'Gib den Gruppencode eurer Dienstgruppe ein.'}</p><label class="feld">Gruppencode<input id="code" name="code" required minlength="4" autocomplete="off" autocapitalize="off"></label><p class="fehler" role="alert"></p><button class="b voll breit">Weiter</button></form>`);
+    $('#f').onsubmit = async e => { e.preventDefault(); try { await store.beitreten($('#code').value); login(); } catch (x) { $('.fehler').textContent = /permission/i.test(x.message) ? 'Der Gruppencode stimmt nicht.' : 'Keine Verbindung.'; } };
+    return;
+  }
+  const players = await new Promise(r => { let f; f = store.on('players', v => { r(v || {}); setTimeout(() => f?.(), 0); }, () => r({})); });
+  const liste = Object.entries(players).filter(([, p]) => !p.off).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'de'));
+  let pid = null;
+  huelle(`<form id="f"><label class="feld">Dein Name<input id="name" name="name" required maxlength="24" autocomplete="off" list="namen" value="${esc(merke.get('name') || '')}"></label>${liste.length ? `<div class="namen">${liste.map(([, p]) => `<button type="button">${esc(p.name)}</button>`).join('')}</div>` : ''}
+    <label class="feld"><span id="pinl">PIN</span><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="off" title="4 bis 8 Ziffern"></label><p class="fehler" role="alert">${esc(fehler || '')}</p><button class="b voll breit">Anmelden</button></form>`);
+  const pruef = () => {
+    pid = pidAus($('#name').value); const da = players[pid];
+    $('#pinl').textContent = store.demo ? 'PIN (in der Demo beliebig, z. B. 1234)' : !pid ? 'PIN' : da ? 'Deine PIN' : 'Neue PIN ausdenken (4 bis 8 Ziffern)';
+    document.querySelectorAll('.namen button').forEach(b => b.classList.toggle('an', pidAus(b.textContent) === pid));
+  };
+  $('#name').oninput = pruef; pruef();
+  app.querySelectorAll('.namen button').forEach(b => b.onclick = () => { $('#name').value = b.textContent; pruef(); $('#pin').focus(); });
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); pruef(); if (!pid) return void ($('.fehler').textContent = 'Bitte einen Namen mit Buchstaben eingeben.');
+    const n = $('#name').value.trim(), pin = $('#pin').value;
+    try {
+      // Erst mit bestehender PIN versuchen; gibt es noch keine, wird sie angelegt
+      try { await store.anmelden(pid, n, pin, false); } catch (x) { if (!/permission/i.test(x.message)) throw x; await store.anmelden(pid, n, pin, true); }
+      merke.set('name', n); start(pid);
+    } catch (x) { console.warn(x); $('.fehler').textContent = /permission/i.test(x.message) ? 'Die PIN passt nicht zu diesem Namen.' : 'Keine Verbindung.'; $('#pin').value = ''; }
+  };
+}
+
+function start(pid) {
+  ich = pid; let da = 0, plan;
+  app.innerHTML = '<p class="lade">Lade Partien …</p>';
+  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; login('Bitte neu anmelden.'); };
+  for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
+    let erst = true;
+    abos.push(store.on(k, v => {
+      S[k] = v ?? (k === 'admin' ? null : {});
+      if (k === 'games') W = berechne(S.games);
+      if (erst) { erst = false; da++; }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (ich) { melde(); render(); } }, 0); }
+    }, raus));
+  }
+  if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
+  abos.push(store.praesenz(pid));
+}
+
+try {
+  const config = CONFIG || (globalThis.SCHACH_CONFIG ?? null);
+  store = config ? await (await import('./store.js')).firebaseStore(config) : (await import('./demo.js')).demoStore();
+  const p = await store.wer();
+  if (p) start(p); else await login();
+} catch (e) {
+  console.error(e);
+  app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Dienstgruppenschach</h1><p>Die Datenbank ist nicht erreichbar. Prüfe deine Internetverbindung.</p><button class="b voll" onclick="location.reload()">Neu laden</button></div></div>`;
+}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

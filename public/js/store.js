@@ -1,0 +1,56 @@
+// Verbindung zur Firebase Realtime Database. demo.js bietet dieselben Funktionen ohne Datenbank.
+import * as FB from '../vendor/firebase.js';
+
+export async function hash(...teile) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(teile.join('|')));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+export async function firebaseStore(config) {
+  const app = FB.initializeApp(config), auth = FB.getAuth(app), db = FB.getDatabase(app);
+  if (config.emulator) {
+    FB.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    FB.connectDatabaseEmulator(db, '127.0.0.1', 9000);
+  }
+  const { user } = await FB.signInAnonymously(auth);
+  const uid = user.uid, ref = p => FB.ref(db, p);
+  const get = async p => { try { return (await FB.get(ref(p))).val(); } catch (e) { if (/permission/i.test(e.message)) return null; throw e; } };
+  const update = m => FB.update(ref('/'), m);
+  let skew = 0;
+  FB.onValue(ref('.info/serverTimeOffset'), s => { skew = s.val() || 0; });
+
+  return {
+    demo: false, TS: FB.serverTimestamp(), now: () => Date.now() + skew, update,
+    on: (path, cb, err) => FB.onValue(ref(path), s => cb(s.val()), err),
+    gegruendet: async () => !!(await get('founded')),
+    // Gruppencode: der erste Aufruf legt ihn fest, danach muss er stimmen
+    async beitreten(code) {
+      const h = await hash('dgs-code', code.trim().toLowerCase());
+      if (!await get('founded')) await update({ code: h, founded: true });
+      await update({ ['members/' + uid]: h });
+    },
+    istMitglied: async () => (await get('members/' + uid)) != null,
+    // Neue Namen legen ihre PIN hier fest, bekannte müssen sie treffen
+    async anmelden(pid, name, pin, neu) {
+      const h = await hash('dgs-pin', pid, pin);
+      if (neu) await update({ ['pins/' + pid]: h });
+      await update({ ['sessions/' + uid]: { pid, pin: h } });
+      if (!await get('players/' + pid)) await update({ ['players/' + pid]: { name, seit: FB.serverTimestamp() } });
+      if (await get('admin') == null) await update({ admin: pid }).catch(() => {});
+    },
+    async wer() {
+      const s = await get('sessions/' + uid);
+      if (!s || !await get('players/' + s.pid)) return null;
+      try { await update({ ['players/' + s.pid + '/gesehen']: FB.serverTimestamp() }); return s.pid; } catch { return null; } // PIN wurde zurückgesetzt
+    },
+    abmelden: pid => update({ [`presence/${pid}/${uid}`]: null, ['sessions/' + uid]: null }),
+    praesenz(pid) {
+      const p = ref(`presence/${pid}/${uid}`);
+      return FB.onValue(ref('.info/connected'), async s => {
+        if (!s.val()) return;
+        await FB.onDisconnect(p).remove();
+        update({ [`presence/${pid}/${uid}`]: true }).catch(() => {});
+      });
+    },
+  };
+}
