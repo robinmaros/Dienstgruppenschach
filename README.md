@@ -7,7 +7,7 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Online spielen**, jeder auf seinem Gerät, mit allen Schachregeln, Remisangebot, Aufgabe, Revanche und Zuschauen
 - **Ergebnisse vom echten Brett eintragen.** Sie zählen, sobald der Gegner bestätigt.
 - **Üben gegen den Bot** in vier Stärken. Zählt nicht und bleibt auf dem Gerät, außer man teilt das Ergebnis (`players/<name>/bot`).
-- **Designs pro Person:** 8 Farben, 4 Materialien, 6 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
+- **Designs pro Person:** 8 Farben, 4 Materialien, 7 Welten mit bewegtem Hintergrund und eigenen Schlageffekten (abschaltbar); Brett, Figuren und Hintergrund frei mischbar
 - **Elo-Rangliste** mit Verlauf und direktem Vergleich
 
 ## Elo

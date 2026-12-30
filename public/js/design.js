@@ -19,10 +19,11 @@ export const BRETTER = {
   holo: { name: 'Hologramm', h: '#b4cbe8', d: '#4e74aa', mh: '#b4cbe8', md: '#4e74aa', rand: '#3fa9ff', netz: true },
   sakura: { name: 'Kirschblüte', h: '#fff4f1', d: '#f0a3ba', mh: '#fff4f1', md: '#f0a3ba', rand: '#b8527c' },
   wiese: { name: 'Waldwiese', h: '#f7f0cf', d: '#83b066', mh: '#f7f0cf', md: '#83b066', rand: '#5f4427' },
+  asphalt: { name: 'Asphalt', h: '#e3e9f0', d: '#6f86a3', mh: '#e3e9f0', md: '#6f86a3', rand: '#0e2a5c' },
   mond: { name: 'Mondnacht', h: '#efe6da', d: '#6b75a8', mh: '#efe6da', md: '#6b75a8', rand: '#1a1022' },
 };
 export const GRUENDE = { keiner: { name: 'Schlicht' }, holz: { name: 'Holz', b: 'holz.jpg', o: .66 }, marmor: { name: 'Marmor', b: 'marmor.jpg', o: .5 }, metall: { name: 'Stahl', b: 'metall.jpg', o: .72 }, stein: { name: 'Burgstein', b: 'stein.jpg', o: .66 }, pergament: { name: 'Pergament', b: 'pergament.jpg', o: .5 },
-  zauber: { name: 'Nachtschloss', b: 'zauber.svg', o: .3 }, gefaehrten: { name: 'Weites Land', b: 'gefaehrten.svg', o: .36 }, galaxis: { name: 'Weltraum', b: 'galaxis.svg', o: .22 }, wald: { name: 'Sommerwald', b: 'wald.svg', o: .16 }, klinge: { name: 'Blutmond', b: 'klinge.svg', o: .2 }, anime: { name: 'Kirschblüten', b: 'anime.svg', o: .34 } };
+  zauber: { name: 'Nachtschloss', b: 'zauber.svg', o: .3 }, gefaehrten: { name: 'Weites Land', b: 'gefaehrten.svg', o: .36 }, galaxis: { name: 'Weltraum', b: 'galaxis.svg', o: .22 }, blaulicht: { name: 'Nachtschicht', b: 'blaulicht.svg', o: .18 }, wald: { name: 'Sommerwald', b: 'wald.svg', o: .16 }, klinge: { name: 'Blutmond', b: 'klinge.svg', o: .2 }, anime: { name: 'Kirschblüten', b: 'anime.svg', o: .34 } };
 const fest = (name, art, brett, satz, grund, farben, schrift) => ({ name, art, brett, satz, grund, farben, schrift });
 export const DESIGNS = {
   ...Object.fromEntries(Object.entries(FARBEN).map(([k, [n]]) => [k, fest(n, 'farbe', k, 'klassisch', 'keiner')])),
@@ -33,6 +34,7 @@ export const DESIGNS = {
   zauber: fest('Zauberschule', 'welt', 'stein', 'zauber', 'zauber', { bg: '#120e29', fl: '#221a42', ink: '#fbf2dc', leise: '#c5b7d8', linie: '#43366c', gr: '#6e1f30', gr2: '#8c2e40', link: '#f1c75c', auf: 'transparent', rot: '#c9371f', dunkel: true }, 'Cinzel'),
   gefaehrten: fest('Gefährten', 'welt', 'pergament', 'gefaehrten', 'gefaehrten', { bg: '#1b2016', fl: '#2c3222', ink: '#f8eed3', leise: '#cbbf9b', linie: '#4c5338', gr: '#3c5529', gr2: '#54733a', link: '#f0c766', auf: 'transparent', rot: '#c4441f', dunkel: true }, 'MedievalSharp'),
   galaxis: fest('Galaxis', 'welt', 'holo', 'galaxis', 'galaxis', { bg: '#050813', fl: '#101a30', ink: '#eaf4ff', leise: '#9db4d1', linie: '#28406a', gr: '#154a86', gr2: '#1f66b5', link: '#ffd84a', auf: 'transparent', rot: '#d93636', dunkel: true }, 'Orbitron'),
+  blaulicht: fest('Blaulicht', 'welt', 'asphalt', 'blaulicht', 'blaulicht', { bg: '#070d18', fl: '#121d30', ink: '#f1f6fd', leise: '#a6b8d0', linie: '#2b4166', gr: '#174a9c', gr2: '#2163c9', link: '#dcff4a', auf: 'transparent', rot: '#d8302f', dunkel: true }),
   wald: fest('Anime: Waldgeister', 'welt', 'wiese', 'wald', 'wald', { bg: '#f3f8e6', fl: '#fffdf2', ink: '#26351f', leise: '#55664a', linie: '#d3ddb9', gr: '#3f6e35', gr2: '#548a47', link: '#33632a', auf: '#fffdf2', rot: '#c4441f' }, 'Kiwi Maru'),
   klinge: fest('Anime: Dämonenjäger', 'welt', 'mond', 'klinge', 'klinge', { bg: '#120a1a', fl: '#21142d', ink: '#fbf1ee', leise: '#c4afc6', linie: '#47305a', gr: '#8f1c30', gr2: '#b32a41', link: '#ffb04a', auf: 'transparent', rot: '#d9381f', dunkel: true }, 'Bangers'),
   anime: fest('Anime: Kawaii', 'welt', 'sakura', 'anime', 'anime', { bg: '#fff5f8', fl: '#ffffff', ink: '#3b2148', leise: '#75557f', linie: '#f3cfdd', gr: '#b3376f', gr2: '#cb5288', link: '#a02c62', auf: '#ffffff', rot: '#c9301f' }, 'Mochiy Pop One'),
