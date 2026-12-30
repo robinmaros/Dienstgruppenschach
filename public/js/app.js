@@ -377,7 +377,7 @@ const akt = {
   },
   // Verwalter: alles als Datei. PINs und Gruppencode sind für niemanden lesbar, Push-Zugänge gehören nicht in eine Datei
   sicherung() {
-    const players = Object.fromEntries(Object.entries(S.players).map(([p, { geraete, push, reakt, ...x }]) => [p, x]));
+    const players = Object.fromEntries(Object.entries(S.players).map(([p, { geraete, push, reakt, schaut, ...x }]) => [p, x]));
     const tag = new Date().toLocaleDateString('sv-SE'), text = JSON.stringify({ app: 'Dienstgruppenschach', erstellt: new Date().toISOString(), admin: S.admin, players, games: S.games }, null, 1);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `schach-sicherung-${tag}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
     merke.set('sicherung', Date.now()); toast(`Gesichert: ${Object.keys(players).length} Spieler, ${Object.keys(S.games).length} Partien.`); render();
@@ -441,11 +441,16 @@ const akt = {
   async turnierweg(id) { if (await frage('Turnier löschen? Die Partien selbst bleiben in der Rangliste.', 'Löschen', true)) tu({ [`players/${ich}/turnier/${id}`]: null }, 'Gelöscht.'); },
   // Reaktionen
   reakt(i) {
-    const e = REAKT[i]; if (!e || Date.now() - reaktZeit < 1500) return; reaktZeit = Date.now();
-    tu({ [`players/${ich}/reakt`]: { g: offen, e, t: store.TS } }); zeigeReakt(ich, e);
+    const e = REAKT[i], g = hole(offen); if (!e || !g || reaktSperre(g) > 0) return; reaktZeit = Date.now();
+    tu({ [`players/${ich}/reakt`]: { g: offen, e, t: store.TS } }); dabei(g) ? zeigeReakt(ich, e) : zeigeZuruf(ich, e);
+    const id = offen; setTimeout(() => offen === id && $('#spiel') && spielBild(), reaktSperre(g) + 30);
+  },
+  ruhe() {
+    zeigeDlg(`<form><h2>Welche Reaktionen willst du sehen?</h2><fieldset>${wahl('r', [['', 'Alle'], ['zu', 'Nur vom Gegner'], ['alle', 'Keine']], ruhe(ich))}</fieldset><p class="klein">Gilt für alle deine Partien, bis du es wieder änderst.</p><button class="b voll breit">Speichern</button></form>`);
+    dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/ruhe`]: r || null }, { zu: 'Reaktionen von Zuschauern sind aus.', alle: 'Alle Reaktionen sind aus.' }[r] || 'Du siehst wieder alle Reaktionen.'); };
   },
   analyse() { analyseStart(offen); },
-  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; if (meinGeraet()) { await Pu.abmelden().catch(() => {}); await store.update({ [`players/${ich}/geraete/${geraetId()}`]: null }).catch(() => {}); } abos.forEach(f => f()); abos = []; const p = ich; ich = null; gemeldet = null; reaktDa = null; await store.abmelden(p).catch(() => {}); login(); },
+  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; if (meinGeraet()) { await Pu.abmelden().catch(() => {}); await store.update({ [`players/${ich}/geraete/${geraetId()}`]: null }).catch(() => {}); } abos.forEach(f => f()); abos = []; const p = ich; if (schautGerade) await store.update({ [`players/${p}/schaut`]: null }).catch(() => {}); schautGerade = null; ich = null; gemeldet = null; reaktDa = null; await store.abmelden(p).catch(() => {}); login(); },
 };
 function stilSetze(x) {
   De.setze(x); merke.set('stil', De.alsText()); render();
@@ -456,7 +461,40 @@ function vorgabeAus(g) { const [b, , , , , , , w] = g.fen.split(' ')[0].split('/
 // ---------- Reaktionen ----------
 const REAKT = ['👏', '😱', '😂', '🤔', '🔥', '🤝'];
 let reaktZeit = 0, reaktDa = null;
-const darfReagieren = g => g.kind === 'online' && dabei(g) && (g.status === 'live' || store.now() - g.end < 36e5);
+const darfReagieren = g => g.kind === 'online' && (g.status === 'live' || store.now() - g.end < (dabei(g) ? 36e5 : 3e5));
+// Zuschauer dürfen seltener als Spieler
+const reaktSperre = g => reaktZeit + (dabei(g) ? 1500 : 4000) - Date.now();
+// Was jemand nicht sehen will: '' nichts, 'zu' Reaktionen von Zuschauern, 'alle' sämtliche
+const ruhe = p => S.players[p]?.ruhe || '';
+function reaktLeiste(g) {
+  if (!darfReagieren(g)) return '';
+  const mit = dabei(g), knopf = mit ? `<button class="ruhe${ruhe(ich) ? ' an' : ''}" data-a="ruhe" aria-label="Reaktionen einstellen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3.500h16L18 13V9a6 6 0 0 0-6-6zM9.500 18.500a2.500 2.500 0 0 0 5 0z"/>${ruhe(ich) ? '<path d="M4 3l17 18" stroke="currentColor" stroke-width="2.400"/>' : ''}</svg></button>` : '';
+  const zu = mit ? ruhe(gegner(g)) === 'alle' && `${nm(gegner(g))} hat Reaktionen ausgeschaltet.` : ruhe(g.w) && ruhe(g.b) && 'Beide Spieler haben Reaktionen von Zuschauern ausgeschaltet.';
+  return (zu ? `<p class="klein">${zu}</p>` : REAKT.map((e, k) => `<button data-a="reakt" data-v="${k}"${reaktSperre(g) > 0 ? ' disabled' : ''} aria-label="Reaktion ${e} senden">${e}</button>`).join('')) + knopf;
+}
+// ---------- Zuschauer: jeder trägt bei sich selbst ein, welche laufende Partie er gerade offen hat ----------
+let schautGerade = null, schautZeit = 0;
+function schau() {
+  if (!ich || !store) return;
+  const g = offen && S.games[offen], will = g?.status === 'live' && g.kind === 'online' && !dabei(g) && !document.hidden ? offen : null;
+  // Nach einem Verbindungsabbruch hat der Server den Eintrag gelöscht, dann neu setzen
+  if (will === schautGerade && !(will && !S.players[ich]?.schaut && Date.now() - schautZeit > 5000)) return;
+  schautGerade = will; schautZeit = Date.now(); store.update({ [`players/${ich}/schaut`]: will ? { g: will, t: store.TS } : null }).catch(() => {});
+}
+document.addEventListener('visibilitychange', schau);
+const zuschauer = id => { const g = S.games[id]; return g?.status !== 'live' ? [] : aktive().filter(p => p !== g.w && p !== g.b && (p === ich ? schautGerade === id : S.players[p].schaut?.g === id && online(p))).sort((a, b) => (b === ich) - (a === ich)); };
+function zuschauerBild(id) {
+  const l = zuschauer(id), n = l.map(p => p === ich ? 'Du' : nm(p)); if (!l.length || (l.length === 1 && l[0] === ich)) return '';
+  const wer_ = n.length > 3 ? `${n.slice(0, 2).join(', ')} und ${n.length - 2} weitere` : n.length > 1 ? `${n.slice(0, -1).join(', ')} und ${n.at(-1)}` : n[0];
+  return `<span class="stapel">${l.slice(0, 4).map(p => pbild(p, 'kl')).join('')}</span><span>${wer_} ${n.length > 1 ? 'schauen' : 'schaut'} zu</span>`;
+}
+// Reaktion eines Zuschauers: klein mit Namen über der Kopfzeile, damit Brett und Uhr frei bleiben
+function zeigeZuruf(p, e) {
+  let leiste = $('#zurufe'); if (!leiste) { leiste = document.createElement('div'); leiste.id = 'zurufe'; document.body.append(leiste); }
+  const x = document.createElement('div'), ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches; while (leiste.children.length > 2) leiste.firstChild.remove();
+  x.className = 'zuruf'; x.setAttribute('role', 'status'); x.innerHTML = `${pbild(p, 'kl')}<b>${p === ich ? 'Du' : nm(p)}</b><span>${e}</span>`; leiste.append(x);
+  x.animate([{ opacity: 0, transform: ruhig ? 'none' : 'translateY(-50px)' }, { opacity: 1, transform: 'none', offset: .12 }, { opacity: 1, transform: 'none', offset: .85 }, { opacity: 0, transform: 'none' }], { duration: 2600, easing: 'ease-out' }).finished.finally(() => x.remove());
+}
 function zeigeReakt(p, e) {
   const g = hole(offen), leiste = g && (p === g[(g.b === ich) !== drehung ? 'b' : 'w'] ? $('#unten') : $('#oben')); if (!leiste) return;
   const x = document.createElement('div'), r = leiste.getBoundingClientRect(), b = $('#brett').getBoundingClientRect(), hoch = leiste.id === 'unten' ? -1 : 1;
@@ -469,7 +507,9 @@ function reaktMelde() {
   const neu = {}; for (const [p, x] of Object.entries(S.players)) if (x.reakt) neu[p] = x.reakt;
   if (reaktDa) for (const [p, r] of Object.entries(neu)) {
     if (p === ich || reaktDa[p]?.t === r.t || !REAKT.includes(r.e)) continue;
-    const g = S.games[r.g]; if (!g || (g.w !== p && g.b !== p)) continue;
+    const g = S.games[r.g]; if (!g) continue;
+    if (g.w !== p && g.b !== p) { if (!ruhe(ich) && offen === r.g) zeigeZuruf(p, r.e); continue; }
+    if (ruhe(ich) === 'alle') continue;
     if (offen === r.g) zeigeReakt(p, r.e); else if (dabei(g)) toast(`${name(p)}: ${r.e}`, 'Zur Partie', () => location.hash = 'spiel-' + r.g);
   }
   reaktDa = neu;
@@ -751,7 +791,7 @@ function vSpieler(p) {
   const admin = S.admin === ich;
   return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${erfolgTeil(p, hat, stand)}
@@ -794,7 +834,7 @@ function spielBild() {
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
     g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (S.admin === ich ? wahlB('loeschen', 'Löschen', '', id) : '');
   if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
-  $('#reakt').innerHTML = darfReagieren(g) ? REAKT.map((e, k) => `<button data-a="reakt" data-v="${k}" aria-label="Reaktion ${e} senden">${e}</button>`).join('') : '';
+  $('#reakt').innerHTML = reaktLeiste(g); $('#zuschauer').innerHTML = zuschauerBild(id);
   $('#wetten').innerHTML = wettBild(id, g);
   analyseBild(g);
   const zl = $('#zuege'); zl.innerHTML = P.zuege.map((z, k) => `${k % 2 ? '' : `<i>${k / 2 + 1}.</i>`}<button data-a="ply" data-v="${k + 1}"${k + 1 === i ? ' aria-current="true"' : ''}>${esc(seh && z.color !== meine_ ? '???' : seh ? deutsch(z.san).replace(/[+#]/, '') : deutsch(z.san)) + (fehlerBei[k] ? `<sup>${fehlerBei[k]}</sup>` : '')}</button>`).join('') || '<small>Noch kein Zug</small>';
@@ -831,7 +871,7 @@ function vSpiel(id) {
   const g = hole(id);
   if (!g) return '<main><p class="leer">Diese Partie gibt es nicht mehr.</p><p><a href="#spielen">Zurück zur Übersicht</a></p></main>';
   if (g.kind === 'real') { const d = W.delta[id]; return `<main><h1>Partie am Brett</h1><div class="echt"><div>${figur('w', 'k')}<b>${nm(g.w)}</b><small>${d ? vorz(d.w) + ' Elo' : ''}</small></div><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><div>${figur('b', 'k')}<b>${nm(g.b)}</b><small>${d ? vorz(d.b) + ' Elo' : ''}</small></div></div><p>${g.status === 'pending' ? 'Noch nicht bestätigt. ' : ''}Eingetragen von ${nm(g.by)}, ${wann(g.end)}.</p>${aufstieg(id) ? `<p><b>${aufstieg(id)}</b></p>` : ''}${S.admin === ich ? `<div class="reihe links">${g.status === 'pending' ? `<button class="b voll" data-a="bestaetigen" data-v="${esc(id)}">Als Verwalter bestätigen</button>` : ''}<button class="b" data-a="loeschen" data-v="${esc(id)}">Löschen</button></div>` : ''}</main>`; }
-  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="wetten"></div><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
+  return `<main id="spiel" class="spiel"><div class="tisch"><div id="oben"></div><div id="brett"></div><div id="unten"></div></div><aside><p id="status"></p><p id="modus" class="klein"></p><div id="zuschauer"></div><div id="wetten"></div><div id="reakt"></div><div class="reihe links" id="knoepfe"></div><div id="analyse"></div><div id="zuege"></div><div class="blaettern">${[['anf', '⏮', 'Zum Anfang'], ['zur', '◀', 'Zug zurück'], ['vor', '▶', 'Zug vor'], ['endl', '⏭', 'Zum Ende']].map(([i, t, l]) => `<button class="b" id="${i}" data-a="ply" aria-label="${l}">${t}&#xFE0E;</button>`).join('')}<button class="b" data-a="drehen">Drehen</button></div></aside></main>`;
 }
 
 function vDesign() {
@@ -863,9 +903,9 @@ function render() {
   if (neu) { ply = null; drehung = false; mehr = 40; }
   if (m?.[1] === 'spiel') {
     const war = offen; offen = m[2]; const g = hole(offen);
-    if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); return spielBild(); }
+    if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); schau(); return spielBild(); }
     app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
-    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); spielBild(); }
+    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); schau(); spielBild(); }
   } else {
     offen = null;
     const y = scrollY;
@@ -874,6 +914,7 @@ function render() {
     if (!neu) scrollTo(0, y);
   }
   if (neu) scrollTo(0, 0);
+  schau();
 }
 addEventListener('hashchange', () => { $('#toast').className = ''; if (dlg.open) dlg.close(); render(); });
 
@@ -935,7 +976,7 @@ async function login(fehler) {
 function start(pid) {
   ich = pid; let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
   app.innerHTML = '<p class="lade">Lade Partien …</p>';
-  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; reaktDa = null; if (dlg.open) dlg.close(); login('Bitte neu anmelden.'); };
+  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; schautGerade = null; gemeldet = null; reaktDa = null; if (dlg.open) dlg.close(); login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
     let erst = true;
     abos.push(store.on(k, v => {

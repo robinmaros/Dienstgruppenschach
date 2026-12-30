@@ -14,6 +14,7 @@ Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt
 - **Turniere** (jeder gegen jeden) mit Pokalen im Profil, dazu 50 Erfolge in Bronze, Silber und Gold (`public/js/ehren.js`)
 - **Spaßpartien** ohne Wertung: Chaos, Bauernschlacht, Vorgabe, Nebel, König des Hügels, Drei Schachs, Joker (`public/js/modi.js`)
 - **Taler** (Spielgeld): Laden mit Profilbildern, Rahmen, goldenen Figuren und Titeln, dazu Kopfgelder und Wetten (`public/js/taler.js`)
+- **Zuschauen** bei laufenden Partien: alle sehen, wer zuschaut; Zuschauer dürfen reagieren, abschaltbar
 - **Trainer** gegen den Bot: warnt vor groben Fehlern
 - **Partie-Analyse:** Der Bot zeigt den entscheidenden Fehler und den besseren Zug, gerechnet auf dem eigenen Gerät
 - **Reaktionen** während der Partie

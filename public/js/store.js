@@ -52,6 +52,7 @@ export async function firebaseStore(config) {
       return FB.onValue(ref('.info/connected'), async s => {
         if (!s.val()) return;
         await FB.onDisconnect(p).remove();
+        await FB.onDisconnect(ref(`players/${pid}/schaut`)).remove().catch(() => {}); // wer weg ist, schaut nicht mehr zu
         update({ [`presence/${pid}/${uid}`]: true }).catch(() => {});
       });
     },

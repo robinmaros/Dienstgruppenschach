@@ -47,6 +47,7 @@ export function demoStore() {
   function start(pid) {
     ich = pid; const gegen = pid === 'jule' ? 'alex' : 'jule';
     db.games.live1 = { kind: 'online', status: 'live', w: pid, b: gegen, turn: pid, moves: 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6', n: 8, tc: 0, inc: 0, wt: 0, bt: 0, start: t0 - 5 * H, last: t0 - H };
+    db.players.nele.schaut = { g: 'live1' };
     db.offers.o1 = { from: pid === 'kim' ? 'timo' : 'kim', to: pid, col: 'r', tc: 6e5, inc: 0, ts: t0 - 6e5 };
     db.games.p1 = { kind: 'real', status: 'pending', w: pid === 'mika' ? 'timo' : 'mika', b: pid, by: pid === 'mika' ? 'timo' : 'mika', res: '0-1', end: t0 - 2 * H };
   }
