@@ -3,6 +3,7 @@
 Schach für die Dienstgruppe, als Web-App auf Android, iPhone und PC. Sie lässt sich zum Startbildschirm hinzufügen.
 
 - **Anmelden** mit Gruppencode, Name und eigener PIN
+- **Einführung** mit persönlicher Begrüßung beim ersten Öffnen, im Profil wiederholbar (`public/js/tour.js`)
 - **Herausfordern:** eine Person oder alle; ohne Uhr (bis 14 Tage pro Zug), 5, 10 oder 15 min + 10 s
 - **Online spielen**, jeder auf seinem Gerät, mit allen Schachregeln, Remisangebot, Aufgabe, Revanche und Zuschauen
 - **Ergebnisse vom echten Brett eintragen.** Sie zählen, sobald der Gegner bestätigt.

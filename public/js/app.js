@@ -6,6 +6,7 @@ import * as De from './design.js';
 import * as Fx from './effekte.js';
 import * as Eh from './ehren.js';
 import * as Pu from './push.js';
+import { schritte } from './tour.js';
 import { auswerten, inWorten } from './analyse.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
@@ -278,6 +279,7 @@ const akt = {
   async loeschen(id) { if (await frage('Partie endgültig löschen? Die Rangliste wird neu berechnet.', 'Löschen', true) && await tu({ ['games/' + id]: null }, 'Gelöscht.')) location.hash = 'partien'; },
   async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
   aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
+  tour,
   mattspielen() { probe({ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', letzter: null, still: true, zuege: [] }); probe({ fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', letzter: ['h5', 'f7'], schach: 'bk', ende: true, zuege: [] }); },
   vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
   leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
@@ -367,6 +369,40 @@ function reaktMelde() {
     if (offen === r.g) zeigeReakt(p, r.e); else if (dabei(g)) toast(`${name(p)}: ${r.e}`, 'Zur Partie', () => location.hash = 'spiel-' + r.g);
   }
   reaktDa = neu;
+}
+
+// ---------- Einführung: einmal pro Person, jederzeit wiederholbar ----------
+const TOURFEN = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+function tour() {
+  const f = folge(), pl = platz(ich), dran = meine().filter(([, g]) => g.turn === ich).length, ruf = anMich()[0]?.[1].from, vor = pl > 1 ? f[pl - 2] : null;
+  const l = schritte({ name: name(ich), stunde: new Date().getHours(), platz: pl, siege: W.stats[ich]?.s || 0, leute: aktive().length - 1, koenig: f[0] && f[0] !== ich ? name(f[0]) : null, vor: vor && name(vor), ruf: ruf && name(ruf), dran, admin: S.admin === ich });
+  const oben = p => f[p - 1] ? nm(f[p - 1]) : ['Alex', 'Jule', 'Kim'][p - 1];
+  const bild = { gruss: () => `<div class="tbild gross">${figur('w', 'n')}${figur('b', 'n')}</div>`, los: () => `<div class="tbild gross">${figur('w', 'p')}${krone}</div>`,
+    zug: () => '<div id="tbrett"></div><p id="terg" role="status"></p>',
+    fordern: () => `<div class="tbild">${miniBrett('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3')}<div class="terg"><b>Du</b><strong>1 : 0</strong><b>${esc(name(ruf || f.find(p => p !== ich) || aktive().find(p => p !== ich)).replace('Unbekannt', 'Kim'))}</b></div></div>`,
+    thron: () => `<ol class="ttreppe"><li>${krone}<b>${oben(1)}</b></li><li><span>2</span><b>${oben(2)}</b></li><li><span>3</span><b>${oben(3)}</b></li></ol>`, mehr: () => '' };
+  const zeige = i => {
+    const x = l[i], ende = i === l.length - 1;
+    zeigeDlg(`<div class="tour">${bild[x.art]()}<h2>${esc(x.titel)}</h2>${x.text ? `<p>${esc(x.text)}</p>` : ''}${x.zusatz ? `<p>${esc(x.zusatz)}</p>` : ''}${x.liste ? `<ul>${x.liste.map(([fig, t, u]) => `<li>${figur('w', fig)}<div><b>${t}</b><small>${u}</small></div></li>`).join('')}</ul>` : ''}
+      ${ende ? `<button type="button" class="b voll breit" id="tlos">${esc(x.knopf)}</button>` : ''}
+      <div class="tpunkte" role="img" aria-label="Schritt ${i + 1} von ${l.length}">${l.map((_, k) => `<i${k === i ? ' class="da"' : ''}></i>`).join('')}</div>
+      <div class="reihe"><button type="button" class="b" id="tzur">${i ? 'Zurück' : 'Überspringen'}</button><button type="button" class="b${ende ? '' : ' voll'}" id="tvor">${ende ? 'Erst mal umsehen' : 'Weiter'}</button></div></div>`);
+    dlg.scrollTop = 0; $('#tvor').focus({ preventScroll: true });
+    $('#tzur').onclick = () => i ? zeige(i - 1) : dlg.close(); $('#tvor').onclick = () => ende ? dlg.close() : zeige(i + 1);
+    if (ende) $('#tlos').onclick = () => { dlg.close(); if (x.a === 'spielen') location.hash = 'spielen'; else akt[x.a](x.v === 'vor' ? vor : ''); };
+    if (x.art === 'zug') tourBrett();
+  };
+  dlg.addEventListener('close', () => { if (ich && !S.players[ich]?.tour) store.update({ [`players/${ich}/tour`]: 1 }).catch(() => {}); }, { once: true });
+  zeige(0);
+}
+function tourBrett() {
+  const erg = $('#terg'), stelle = brett($('#tbrett'), ([z]) => {
+    const c = new Chess(TOURFEN); c.move(z); ton(330);
+    const matt = c.isCheckmate(); stelle({ fen: c.fen(), letzter: [z.from, z.to], schach: c.isCheck() ? 'bk' : null, zuege: [], still: true });
+    if (matt) { ton(523, 659, 784); erg.className = 'gut'; erg.textContent = 'Schachmatt! Genau so geht’s.'; }
+    else { erg.className = ''; erg.textContent = 'Der Zug geht, ist aber noch kein Matt. Die Dame kann den Bauern vor dem König schlagen.'; setTimeout(() => { if (erg.isConnected) anfang(); }, 1300); }
+  }), anfang = () => stelle({ fen: TOURFEN, letzter: null, still: true, zuege: new Chess(TOURFEN).moves({ verbose: true }) });
+  anfang();
 }
 
 // ---------- Thronwechsel feiern, auch wenn die App dabei geschlossen war ----------
@@ -553,7 +589,7 @@ function vSpieler(p) {
   const admin = S.admin === ich;
   return `<main><div class="profil"><div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1><p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     <h2>Erfolge <small>${hat.length} von ${alle.length}</small></h2><ul class="erfolge">${alle.filter(([k]) => p === ich || hat.includes(k)).sort(([a], [b]) => hat.includes(b) - hat.includes(a)).map(([k, [n, wie]]) => `<li class="${hat.includes(k) ? 'hat' : ''}"><b>${n}</b><small>${wie}</small></li>`).join('') || '<li><small>Noch keine.</small></li>'}</ul>
@@ -700,7 +736,7 @@ async function login(fehler) {
 }
 
 function start(pid) {
-  ich = pid; let da = 0, plan, erstesMal = true; botLade();
+  ich = pid; let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
   app.innerHTML = '<p class="lade">Lade Partien …</p>';
   const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; reaktDa = null; login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
@@ -709,7 +745,7 @@ function start(pid) {
       S[k] = v ?? (k === 'admin' ? null : {});
       if (k === 'games') { W = berechne(S.games); L = Eh.leiter(W, store.now()); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } L = Eh.leiter(W, store.now()); melde(); render(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }

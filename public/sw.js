@@ -1,7 +1,7 @@
 // Service Worker: Netz zuerst, Cache als Rückfall.
-const CACHE = 'schach-v8';
+const CACHE = 'schach-v9';
 const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'manifest.webmanifest', 'icon-192.png',
-  ...['analyse', 'app', 'bot', 'brett', 'demo', 'design', 'effekte', 'ehren', 'elo', 'engine', 'figuren', 'push', 'store'].map(x => `js/${x}.js`), ...['chess', 'figuren', 'firebase'].map(x => `vendor/${x}.js`),
+  ...['analyse', 'app', 'bot', 'brett', 'demo', 'design', 'effekte', 'ehren', 'elo', 'engine', 'figuren', 'push', 'store', 'tour'].map(x => `js/${x}.js`), ...['chess', 'figuren', 'firebase'].map(x => `vendor/${x}.js`),
   ...['barlow-400', 'barlow-600', 'barlow-condensed-600', 'barlow-condensed-700'].map(x => `vendor/fonts/${x}.woff2`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('schach-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
