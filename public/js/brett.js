@@ -23,7 +23,7 @@ export function miniBrett(fen, flip) {
 }
 
 export function brett(el, onZug, fx) {
-  let st = null, wahl = null, zieh = null, vorher = '', gezogen = false;
+  let st = null, wahl = null, zieh = null, vorher = '', gezogen = false, ankunft = null, ankunftUhr; // ankunft: Feld, dessen Markierung wartet, bis die Figur dort landet
   el.className = 'brett'; el.innerHTML = Array.from({ length: 64 }, () => '<button type="button"></button>').join('');
   const felder = [...el.children];
   el.insertAdjacentHTML('beforeend', '<svg class="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>');
@@ -36,7 +36,7 @@ export function brett(el, onZug, fx) {
     felder.forEach((b, i) => {
       const f = FELD(i, st.flip), p = m[f], x = i & 7, y = i >> 3;
       b.dataset.f = f;
-      b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && 'letzt', f === wahl && 'wahl', p && st.schach === p && 'schach', st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
+      b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && f !== ankunft && 'letzt', f === wahl && 'wahl', p && st.schach === p && !ankunft && 'schach', st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
         zs.some(z => z.to === f) && (p ? 'schlag' : 'ziel'), ziele(f).length && 'kann'].filter(Boolean).join(' ');
       b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}` : ''));
       const html = (p ? figur(p[0], p[1], st.gold?.has(f)) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
@@ -100,6 +100,7 @@ export function brett(el, onZug, fx) {
     // Feld der geschlagenen Figur, auch en passant
     const opferFeld = () => { const [v, n] = neu.letzter, p = alt[v]; return !p ? null : alt[n] && alt[n][0] !== p[0] ? n : p[1] === 'p' && v[0] !== n[0] && !alt[n] ? n[0] + v[1] : null; };
     const of = alt && opferFeld(), geist = of && feldEl(of)?.querySelector('.fig')?.cloneNode(true);
+    if (st?.fen !== neu.fen) { clearTimeout(ankunftUhr); ankunft = wechsel && !gezogen && fx && fx.stufe() !== 'aus' && alt[neu.letzter[0]] ? neu.letzter[1] : null; }
     st = neu; vorher = neu.fen; zeichne(); male();
     if (wechsel && fx && fx.stufe() !== 'aus') {
       const [von, nach] = neu.letzter, mitte = f => { const r = feldEl(f).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, g: r.width }; };
@@ -109,6 +110,17 @@ export function brett(el, onZug, fx) {
         if (geist) { const o = mitte(of); geist.removeAttribute('style'); Object.assign(geist.style, { position: 'fixed', left: `${o.x - o.g / 2}px`, top: `${o.y - o.g / 2}px`, width: `${o.g}px`, height: `${o.g}px`, zIndex: 7, pointerEvents: 'none' }); document.body.append(geist); }
         const kf = neu.schach && Object.entries(ausFen(neu.fen)).find(([, x]) => x === neu.schach)?.[0];
         fx.zug({ x: b.x, y: b.y, vx: a.x, vy: a.y, dx, dy, g: b.g, weiss: alt[von][0] === 'w', fig, opfer: geist, brett: el, r: el.getBoundingClientRect(), koenig: kf && mitte(kf), koenigEl: kf && feldEl(kf).querySelector('.fig'), ende: neu.ende && kf, gezogen });
+        // Zielfeld und Schach leuchten erst auf, wenn die Figur ankommt; bei der Rochade zieht der Turm im selben Takt mit
+        const dauer = Math.max(0, ...(fig?.getAnimations() || []).map(x => x.effect.getComputedTiming().endTime));
+        if (ankunft) {
+          const da = () => { if (st.fen !== neu.fen) return; clearTimeout(ankunftUhr); if (ankunft) { ankunft = null; zeichne(); } };
+          const schau = () => { if (!ankunft || st.fen !== neu.fen) return; const r = fig.getBoundingClientRect(), z = mitte(nach); Math.hypot(r.x + r.width / 2 - z.x, r.y + r.height / 2 - z.y) < z.g * .22 ? da() : requestAnimationFrame(schau); };
+          ankunftUhr = setTimeout(da, dauer); requestAnimationFrame(schau);
+        }
+        if (alt[von][1] === 'k' && Math.abs(von.charCodeAt(0) - nach.charCodeAt(0)) === 2) {
+          const kurz = nach[0] === 'g', turm = feldEl((kurz ? 'f' : 'd') + nach[1])?.querySelector('.fig'), t = mitte((kurz ? 'h' : 'a') + nach[1]), u = mitte((kurz ? 'f' : 'd') + nach[1]);
+          turm?.animate([{ transform: `translate(${t.x - u.x}px,${t.y - u.y}px)` }, { transform: 'none' }], { duration: Math.min(480, Math.max(230, dauer)), easing: 'ease-in-out' });
+        }
       }
     }
     gezogen = false;

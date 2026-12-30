@@ -13,18 +13,20 @@ import * as Ps from './pass.js';
 import { saisonBild } from './saisonbilder.js';
 import { pidZu, sauber, namenFehler, naechsterPreis, hiess, ersterName, vomVerwalter } from './namen.js';
 import * as Ne from './neues.js';
+import * as Fr from './frist.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const TAGE14 = 14 * 864e5;
 const ZEITEN = [[0, 0, 'Ohne Uhr'], [5, 0, '5 min'], [10, 0, '10 min'], [15, 10, '15 min + 10 s']];
-const ART = { huegel: 'Der König steht auf dem Hügel', drei: 'Drittes Schach' }, grund = g => ART[g.art] || WARUM[g.why] || '';
+const ART = { huegel: 'Der König steht auf dem Hügel', drei: 'Drittes Schach' }, grund = g => g.still ? '24 Stunden kein Zug' : ART[g.art] || WARUM[g.why] || '';
 const WARUM = { matt: 'Schachmatt', patt: 'Patt', remis: 'Remis', aufgabe: 'Aufgabe', einigung: 'Remis vereinbart', zeit: 'Zeit abgelaufen' };
 const merke = { get: k => { try { return localStorage.getItem('dgs-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('dgs-' + k, v); } catch {} } };
 
 let store, ich = null, S = { players: {}, games: {}, offers: {}, presence: {}, admin: null }, W = berechne({}), L = Eh.leiter(W, 0), abos = [], verbunden = true;
+let roh = {}, rohAus = ''; // Partien aus der Datenbank; S.games enthält sie, wie sie nach der 24-Stunden-Frist gelten
+function spieleNeu() { const t = store.now(); rohAus = Fr.abgelaufene(roh, t); S.games = Fr.stand(roh, t); W = berechne(S.games); L = Eh.leiter(W, t); kontoC = gabenC = null; passC = {}; }
 let offen = null, ply = null, setBrett = null, gemeldet = null, ansicht = '';
 Fx.stelle(merke.get('leben') || ''); De.setze(merke.get('stil') || '');
 
@@ -152,7 +154,9 @@ function rest(g, f) {
   return g.status === 'live' && g.n >= 2 && farbe(g, g.turn) === f ? t - Math.max(0, store.now() - g.last) : t;
 }
 const uhr = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const abgelaufen = g => g.status === 'live' && g.kind === 'online' && g.n >= 2 && (g.tc ? rest(g, farbe(g, g.turn)) < -400 : store.now() - g.last > TAGE14);
+const abgelaufen = g => g.status === 'live' && g.kind === 'online' && g.n >= 2 && g.tc && rest(g, farbe(g, g.turn)) < -400;
+// Wie lange noch gezogen werden kann, bevor die Partie von selbst endet
+const frist = g => { const m = Math.max(1, Math.ceil((Fr.laeuftAb(g) - store.now()) / 6e4)); return m < 60 ? `noch ${m} min` : `noch ${Math.floor(m / 60)} Std.`; };
 function zeitEnde(id, g) {
   const verl = farbe(g, g.turn), sieger = verl === 'w' ? 'b' : 'w';
   const feld = partie(g).c.fen().split(' ')[0].replace(/[^a-z]/gi, '');
@@ -162,6 +166,7 @@ function zeitEnde(id, g) {
 const laufend = new Set();
 setInterval(() => {
   if (!ich) return;
+  if (Fr.abgelaufene(roh, store.now()) !== rohAus) { spieleNeu(); melde(); render(); }
   for (const el of document.querySelectorAll('[data-uhr]')) {
     const g = S.games[offen]; if (!g) break;
     const r = rest(g, el.dataset.uhr); el.textContent = uhr(r); el.classList.toggle('knapp', r < 3e4 && g.status === 'live');
@@ -312,7 +317,7 @@ const akt = {
   spass() { akt.fordern('', 'chaos'); },
   fordern(p, modus) {
     const auf = p && schonOffen(p); if (auf) return toast(...auf);
-    zeigeDlg(`<form><h2>${modus ? 'Spaßpartie' : 'Herausfordern'}</h2>${gegnerWahl(p, true)}${modusWahl(false, modus)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr bis zu 14 Tage pro Zug, gut zum Weiterspielen über mehrere Schichten.</p><p class="fehler" role="alert"></p><button class="b voll breit">Herausforderung senden</button></form>`);
+    zeigeDlg(`<form><h2>${modus ? 'Spaßpartie' : 'Herausfordern'}</h2>${gegnerWahl(p, true)}${modusWahl(false, modus)}<fieldset><legend>Bedenkzeit</legend>${wahl('t', ZEITEN.map((z, i) => [i, z[2]]), merke.get('zeit') || 0)}</fieldset><fieldset><legend>Deine Farbe</legend>${wahl('c', [['r', 'Zufall'], ['w', 'Weiß'], ['b', 'Schwarz']], 'r')}</fieldset><p class="klein">Ohne Uhr habt ihr 24 Stunden pro Zug. Wer länger nicht zieht, verliert.</p><p class="fehler" role="alert"></p><button class="b voll breit">Herausforderung senden</button></form>`);
     modusBinde('Gewinnst du gegen jemanden über dir, nimmst du dessen Platz ein.');
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const d = new FormData(e.target), mo = modusLies(d), z = ZEITEN[d.get('t')], to = d.get('p'), zu = schonOffen(to); if (zu) return void (dlg.querySelector('.fehler').textContent = zu[0]); merke.set('zeit', d.get('t')); dlg.close();
@@ -483,7 +488,7 @@ const akt = {
   wette(f) {
     const id = offen, g = S.games[id], p = g[f], st = konto().stand, q = Ta.quote(elo(p), elo(g[f === 'w' ? 'b' : 'w'])), stufen = [5, 10, 25, 50].filter(n => n <= st);
     if (!stufen.length) return toast('Dafür brauchst du mindestens 5 Taler.', 'Zum Laden', () => location.hash = 'laden');
-    zeigeDlg(`<form><h2>Wette auf ${nm(p)}</h2><fieldset><legend>Einsatz, du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><p id="gewinn"></p><p class="klein">Eine Wette pro Partie, sie lässt sich nicht ändern. Bei Remis bekommst du den Einsatz zurück.</p><button class="b voll breit">Wetten</button></form>`);
+    zeigeDlg(`<form><h2>Wette auf ${nm(p)}</h2><fieldset><legend>Einsatz, du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><p id="gewinn"></p><p class="klein">Eine Wette pro Partie, sie lässt sich nicht ändern. Alle sehen, wer wie viel auf wen setzt. Bei Remis bekommst du den Einsatz zurück. Zieht jemand 24 Stunden nicht, verliert er und die Wette wird abgerechnet. Kommt die Partie gar nicht erst in Gang, gibt es den Einsatz zurück.</p><button class="b voll breit">Wetten</button></form>`);
     const fo = dlg.querySelector('form'), n = () => +new FormData(fo).get('n'), zeig = () => { $('#gewinn').innerHTML = `Quote ${zahl(q)}: Gewinnt ${nm(p)}, bekommst du ${taler(Math.round(n() * q))} ausgezahlt.`; }; fo.onchange = zeig; zeig();
     fo.onsubmit = async e => {
       e.preventDefault(); const x = n(); dlg.close(); const j = S.games[id];
@@ -878,11 +883,11 @@ function vSpielen() {
     <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button><button class="b gross" data-a="bot">${bot?.status === 'live' ? 'Botpartie fortsetzen' : 'Gegen Bot üben'}</button><button class="b gross" data-a="spass">Spaßpartie</button></div>
     ${passStreifen()}${hinweise()}${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
     <h2>Deine Partien</h2>
-    ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${wann(g.last)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
+    ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${g.tc && g.n > 1 ? wann(g.last) : frist(g)}</small></div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
     ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur du als Verwalter siehst das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${ges.length ? `<h2>Gesucht</h2><p class="klein">Wer sie als Nächstes in einer gewerteten Partie schlägt, kassiert das Kopfgeld.</p><div class="steckbriefe">${ges.map(steckbrief).join('')}</div>` : ''}
-    ${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>${Ta.wettbar(g) && !S.players[ich]?.taler?.wette?.[id] ? 'Wetten offen' : `Zug ${Math.floor(g.n / 2) + 1}`}</small></li>`).join('')}</ul>` : ''}
+    ${wettListe()}${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>${Ta.wettbar(g) && !S.players[ich]?.taler?.wette?.[id] ? 'Wetten offen' : `Zug ${Math.floor(g.n / 2) + 1}`}</small></li>`).join('')}</ul>` : ''}
   </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${pbild(p, '', true)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${beiname(p)}${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
   <button class="b breit" data-a="einladen">Link teilen</button></section></main>`;
 }
@@ -994,9 +999,9 @@ function spielBild() {
   else if (!live) status = `<b>${g.res === '1/2-1/2' ? 'Remis' : `${nm(g.res === '1-0' ? g.w : g.b)} gewinnt`}</b> ${grund(g)}${g.kind === 'bot' || g.modus ? ', ohne Wertung' : ''}${g.trainer ? ', mit Trainer' : g.hilfe ? ', mit zurückgenommenen Zügen' : ''}${aufstieg(id) ? `<span class="auf">${aufstieg(id)}</span>` : ''}${dabei(g) && konto().partie[id] ? `<span class="auf">${taler(`+${konto().partie[id]}`)}${passVon(ich).partie[id] ? ` <a class="passpkt" href="#pass">+${passVon(ich).partie[id]} Passpunkte</a>` : ''}</span>` : ''}`;
   else if (vs) status = `<b>${zugText(vs.z)}?</b> ${vs.verdacht ? 'Die App fragt nach, falls das ein Versehen beim Entsperren war.' : ''}<span class="zugfrage"><button class="b" data-a="zugnein">Zurück</button><button class="b voll" data-a="zugja">Ziehen</button></span>`;
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
-  else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : ''}`;
+  else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : g.tc || g.kind === 'bot' ? '' : `${frist(g)} für deinen Zug`.replace('noch', 'Noch')}`;
   else if (istBot(g.turn)) status = `<b>${nm(g.turn)} überlegt</b>`;
-  else status = `<b>${nm(g.turn)} ist am Zug</b> ${g.draw === ich ? 'Remis ist angeboten.' : g.tc ? '' : 'seit ' + wann(g.last).replace('vor ', '').replace('gerade eben', 'eben')}`;
+  else status = `<b>${nm(g.turn)} ist am Zug</b> ${g.draw === ich ? 'Remis ist angeboten.' : g.tc ? '' : frist(g)}`;
   if (!prueft || id !== 'bot') $('#status').innerHTML = status; $('#status').className = live ? g.turn === ich ? 'dran' : '' : 'ende';
   const jk = ['w', 'b'].filter(f => g.joker?.[f]).map(f => g[f] === ich ? 'Du hast deinen Joker eingesetzt.' : `${nm(g[f])} hat den Joker eingesetzt.`).join(' ');
   $('#modus').innerHTML = g.modus && Mo.MODI[g.modus] ? `<span class="mchip">${modusName(g)}</span> ${Mo.MODI[g.modus][1]}${jk ? `<br><b>${jk}</b>` : ''}` : '';
@@ -1018,6 +1023,13 @@ function spielBild() {
 }
 // Zuschauer tippen, wer gewinnt; alle sehen, wer worauf gesetzt hat
 const zahl = q => String(q).replace('.', ',');
+// Für alle sichtbar: wer auf wen wie viel setzt, offene zuerst, Entschiedenes noch drei Tage
+function wettListe() {
+  const l = Ta.wetten(S.players, S.games).filter(x => S.games[x.id] && S.players[x.auf] && (x.stand === 'offen' || store.now() - S.games[x.id].end < 3 * 864e5)).sort((a, b) => (b.stand === 'offen') - (a.stand === 'offen') || b.ts - a.ts).slice(0, 12);
+  if (!l.length) return '';
+  const wer_ = p => p === ich ? 'Du' : nm(p), auf = p => p === ich ? 'dich' : nm(p);
+  return `<h2>Wetten</h2><ul class="liste">${l.map(x => { const g = S.games[x.id]; return `<li><a href="#spiel-${esc(x.id)}"><b>${wer_(x.von)}</b> ${x.von === ich ? 'hast' : 'hat'} ${x.n} auf <b>${auf(x.auf)}</b> gesetzt<small class="bil">gegen ${auf(g.w === x.auf ? g.b : g.w)}, Quote ${zahl(x.q)}</small></a>${{ offen: '<small>läuft</small>', gewonnen: taler(`+${x.aus - x.n}`), verloren: '<small>verloren</small>', zurueck: '<small>Einsatz zurück</small>' }[x.stand]}</li>`; }).join('')}</ul>`;
+}
 function wettBild(id, g) {
   if (g.kind !== 'online' || g.modus) return '';
   const l = Ta.wetten(S.players, S.games).filter(x => x.id === id), mein = l.find(x => x.von === ich), offen_ = !dabei(g) && !mein && Ta.wettbar(g); if (!l.length && !offen_) return '';
@@ -1177,6 +1189,13 @@ function render() {
 }
 addEventListener('hashchange', () => { $('#toast').className = ''; if (dlg.open) dlg.close(); render(); });
 
+// Eigene Partien, die nach 24 Stunden von selbst zu Ende gingen, einmal ansagen
+function fristMelde() {
+  const l = Object.entries(S.games).filter(([, g]) => g.still && dabei(g)).map(([id]) => id), k = 'frist-' + ich, alt = (merke.get(k) || '').split(','), neu = l.filter(id => !alt.includes(id));
+  if (!neu.length) return;
+  merke.set(k, l.join()); const g = S.games[neu[0]], a = ausgang(g, ich);
+  toast(neu.length > 1 ? `${neu.length} Partien sind zu Ende, weil 24 Stunden niemand gezogen hat.` : `${a} gegen ${name(gegner(g))}: 24 Stunden kein Zug.`, 'Ansehen', () => location.hash = neu.length > 1 ? 'partien' : 'spiel-' + neu[0]);
+}
 // Neues melden: Zug des Gegners, Herausforderung, Ergebnis
 function melde() {
   const jetzt = new Map();
@@ -1190,7 +1209,7 @@ function melde() {
     if (v[2] !== 'spiel-' + offen && !(v[2] === 'spielen' && ansicht === 'spielen')) toast(v[0], v[1], () => location.hash = v[2]);
   }
   gemeldet = new Set(jetzt.keys()); reaktMelde();
-  thronMelde(); talerMelde(); passMelde(); namenMelde();
+  fristMelde(); thronMelde(); talerMelde(); passMelde(); namenMelde();
   const st = meinStand().hat, hat = Object.keys(Eh.ERFOLGE).filter(k => st.has(k)), kenne = merke.get('erfolge-' + ich); // beim ersten Mal still merken
   const neu = kenne == null ? [] : hat.filter(k => !kenne.split(',').includes(k));
   // Einmal Erreichtes wird nicht noch einmal gefeiert, auch wenn eine Partie gelöscht wird
@@ -1241,7 +1260,7 @@ function start(pid) {
     abos.push(store.on(k, v => {
       S[k] = v ?? (k === 'admin' ? null : {});
       kontoC = gabenC = null; passC = {};
-      if (k === 'games') { W = berechne(S.games); L = Eh.leiter(W, store.now()); }
+      if (k === 'games') { roh = S.games; spieleNeu(); }
       if (erst) { erst = false; da++; }
       if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));

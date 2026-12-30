@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [27, '2026-12-30T21:02Z', '24 Stunden pro Zug', ['Wer in einer Partie ohne Uhr 24 Stunden nicht zieht, verliert sie automatisch. Mit jedem Zug beginnen die 24 Stunden neu.', 'Partien, die schon laufen, enden frühestens am 1. Januar um 20 Uhr.', 'Bei jeder Partie steht, wie viel Zeit noch bleibt.', 'Wetten bleiben nicht mehr hängen: Sie werden dann abgerechnet. Kam die Partie nie in Gang, gibt es den Einsatz zurück.', 'Auf der Startseite sehen jetzt alle, wer wie viel auf wen wettet.', 'Beim Ziehen leuchtet das Zielfeld erst auf, wenn die Figur dort ankommt.']],
   [26, '2026-12-30T20:32Z', 'Goldene Figuren schimmern', ['Über goldene Figuren wandert jetzt ein Lichtschein, in jedem Design.', 'Schwarze goldene Figuren sind jetzt schwarz mit leuchtend goldenen Kanten.']],
   [25, '2026-12-30T20:17Z', 'Nur noch eine Herausforderung', ['Du kannst jede Person nur einmal gleichzeitig herausfordern. Erst wenn sie annimmt oder ablehnt oder du zurückziehst, geht die nächste.', 'Mehrere Leute gleichzeitig herausfordern geht weiterhin.']],
   [24, '2026-12-30T19:41Z', 'Namen verwalten', ['Der Verwalter kann unpassende Namen und Tippfehler ändern.', '!Den Knopf „Name ändern“ findest du auf jedem Profil unter „Verwaltung“.']],

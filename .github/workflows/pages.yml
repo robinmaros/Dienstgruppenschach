@@ -18,7 +18,7 @@ jobs:
       url: ${{ steps.versuch.outputs.page_url || steps.nochmal.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: node --test test/elo.test.js test/engine.test.js test/ehren.test.js test/push.test.js test/tour.test.js test/modi.test.js test/taler.test.js test/pass.test.js test/namen.test.js test/neues.test.js
+      - run: node --test test/elo.test.js test/engine.test.js test/ehren.test.js test/push.test.js test/tour.test.js test/modi.test.js test/taler.test.js test/pass.test.js test/namen.test.js test/neues.test.js test/frist.test.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
