@@ -323,6 +323,19 @@ const akt = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `schach-sicherung-${tag}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
     merke.set('sicherung', Date.now()); toast(`Gesichert: ${Object.keys(players).length} Spieler, ${Object.keys(S.games).length} Partien.`); render();
   },
+  // Neuer Gruppencode: gespeichert wird nur sein Fingerabdruck, ändern kann ihn allein der Besitzer der Datenbank
+  gruppencode() {
+    zeigeDlg(`<form><h2>Neuer Gruppencode</h2><p>Der alte Code lässt sich nicht auslesen, aber ersetzen. Danach müssen alle einmal den neuen eingeben. Namen, PINs und Partien bleiben.</p>
+      <label class="feld">Neuer Code<input id="gneu" required minlength="4" autocomplete="off" autocapitalize="off"></label><button class="b voll breit">Weiter</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const neu = $('#gneu').value.trim().toLowerCase(); if (neu.length < 4) return;
+      const h = await (await import('./store.js')).codeHash(neu), id = CONFIG?.projectId, link = `https://console.firebase.google.com/project/${id}/database/${id}-default-rtdb/data`;
+      zeigeDlg(`<h2>Noch zwei Schritte</h2><p>Dein neuer Code: <b>${esc(neu)}</b><br>Schreib ihn dir jetzt auf.</p>
+        <ol class="schritte"><li>Fingerabdruck kopieren:<button type="button" class="b breit" id="gkop">Kopieren</button></li>
+        <li>Datenbank öffnen, in der Zeile <b>code</b> auf den Wert tippen, alles ersetzen und mit Enter bestätigen.<a class="b voll breit" target="_blank" rel="noopener" href="${esc(link)}">Datenbank öffnen</a></li></ol><p class="klein">Danach fragt die App hier nach dem neuen Code.</p>`);
+      $('#gkop').onclick = async () => { try { await navigator.clipboard.writeText(h); $('#gkop').textContent = 'Kopiert ✓'; } catch { $('#gkop').outerHTML = `<input readonly value="${h}">`; } };
+    };
+  },
   // Turnier
   turnierneu() {
     zeigeDlg(`<form><h2>Neues Turnier</h2><label class="feld">Name<input name="n" required maxlength="40" autocomplete="off" value="Turnier ${esc(Eh.monatsname(Eh.monat(store.now())))}"></label><p class="klein">Jeder spielt einmal gegen jeden, online oder am Brett. Erst melden sich alle an, dann startest du.</p><button class="b voll breit">Anmeldung öffnen</button></form>`);
@@ -594,7 +607,7 @@ function vSpieler(p) {
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     <h2>Erfolge <small>${hat.length} von ${alle.length}</small></h2><ul class="erfolge">${alle.filter(([k]) => p === ich || hat.includes(k)).sort(([a], [b]) => hat.includes(b) - hat.includes(a)).map(([k, [n, wie]]) => `<li class="${hat.includes(k) ? 'hat' : ''}"><b>${n}</b><small>${wie}</small></li>`).join('') || '<li><small>Noch keine.</small></li>'}</ul>
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -709,7 +722,7 @@ async function login(fehler) {
   const huelle = t => { app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Dienstgruppenschach</h1>${t}</div></div>`; };
   if (!mitglied) {
     huelle(`<form id="f"><p>${neuGruppe ? 'Du bist die erste Person hier. Leg einen Gruppencode fest, den nur eure Dienstgruppe kennt. Du wirst damit Verwalter.' : 'Gib den Gruppencode eurer Dienstgruppe ein.'}</p><label class="feld">Gruppencode<input id="code" name="code" required minlength="4" autocomplete="off" autocapitalize="off"></label><p class="fehler" role="alert"></p><button class="b voll breit">Weiter</button></form>`);
-    $('#f').onsubmit = async e => { e.preventDefault(); try { await store.beitreten($('#code').value); login(); } catch (x) { $('.fehler').textContent = /permission/i.test(x.message) ? 'Der Gruppencode stimmt nicht.' : 'Keine Verbindung.'; } };
+    $('#f').onsubmit = async e => { e.preventDefault(); try { await store.beitreten($('#code').value); const p = await store.wer(); if (p) start(p); else await login(); } catch (x) { $('.fehler').textContent = /permission/i.test(x.message) ? 'Der Gruppencode stimmt nicht.' : 'Keine Verbindung.'; } };
     return;
   }
   const players = await new Promise(r => { let f; f = store.on('players', v => { r(v || {}); setTimeout(() => f?.(), 0); }, () => r({})); });
@@ -738,7 +751,7 @@ async function login(fehler) {
 function start(pid) {
   ich = pid; let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
   app.innerHTML = '<p class="lade">Lade Partien …</p>';
-  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; reaktDa = null; login('Bitte neu anmelden.'); };
+  const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; gemeldet = null; reaktDa = null; if (dlg.open) dlg.close(); login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
     let erst = true;
     abos.push(store.on(k, v => {

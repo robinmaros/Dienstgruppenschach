@@ -28,6 +28,8 @@ in den Partien Ergebnisse löschen oder bestätigen, Turniere anlegen und auf de
 Die Sicherung enthält Spieler und Partien, aber keine PINs, keinen Gruppencode und keine Push-Zugänge. Zurückspielen geht in der
 Firebase-Konsole: die Abschnitte `players` und `games` der Datei jeweils beim gleichnamigen Knoten importieren.
 
+Den Gruppencode kennt nur, wer ihn festgelegt hat. Ist er vergessen, führt „Neuer Gruppencode“ auf dem Profil durch den Wechsel in der Firebase-Konsole.
+
 ## Benachrichtigungen
 
 Browser dürfen die Push-Server nicht direkt ansprechen. Deshalb reicht ein kleiner Cloudflare Worker (`push-dienst/`) die Nachrichten

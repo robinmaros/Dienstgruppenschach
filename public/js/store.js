@@ -6,6 +6,8 @@ export async function hash(...teile) {
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
+export const codeHash = code => hash('dgs-code', code.trim().toLowerCase());
+
 export async function firebaseStore(config) {
   const app = FB.initializeApp(config), auth = FB.getAuth(app), db = FB.getDatabase(app);
   if (config.emulator) {
@@ -25,11 +27,12 @@ export async function firebaseStore(config) {
     gegruendet: async () => !!(await get('founded')),
     // Gruppencode: der erste Aufruf legt ihn fest, danach muss er stimmen
     async beitreten(code) {
-      const h = await hash('dgs-code', code.trim().toLowerCase());
+      const h = await codeHash(code);
       if (!await get('founded')) await update({ code: h, founded: true });
       await update({ ['members/' + uid]: h });
     },
-    istMitglied: async () => (await get('members/' + uid)) != null,
+    // Nur wer den aktuellen Code hat, darf lesen; nach einem Codewechsel müssen ihn alle neu eingeben
+    istMitglied: async () => { try { await FB.get(ref('admin')); return true; } catch (e) { if (/permission/i.test(e.message)) return false; throw e; } },
     // Neue Namen legen ihre PIN hier fest, bekannte müssen sie treffen
     async anmelden(pid, name, pin, neu) {
       const h = await hash('dgs-pin', pid, pin);
