@@ -83,7 +83,7 @@ const KLINGE = {
   p: c => c.dk ? p('M10.6 37.4Q11 28.6 20 28.6Q29 28.6 29.4 37.4Z', '#6b3a24', c.s) + p('M10.6 24.6L6.6 18.6L12.4 19.6ZM29.4 24.6L33.4 18.6L27.6 19.6Z', c.a, c.s) + p('M20 11.6Q30 11.6 30 22Q30 31.4 20 31.4Q10 31.4 10 22Q10 11.6 20 11.6Z', c.a, c.s) + p('M17.6 13Q17.6 6.6 20.6 3.6Q23 8 22.4 13Z', '#f0dcae', c.s, .9) + blick(15.9, 21, 1, '#ffcf2e') + blick(24.1, 21, -1, '#ffcf2e') + p('M14.6 26H25.4L24 28.6L22.4 26.4H17.6L16 28.6Z', '#fff', '#2a0a18', .8)
     : klinge(28.4, 36, 33.6, 16, '#dff3ff', c.s) + p('M26.4 30.4L31.6 31.6', 'none', '#e0a92e', 1.7) + p('M9.4 37.4Q10.6 28 20 28Q29.4 28 30.6 37.4Z', '#2b2f45', c.s) + p('M15 28.6L20 34L25 28.6', 'none', '#fff', 1.6) + p('M12.4 17V23Q14 30 20 30Q26 30 27.6 23V17Z', HAUT2, c.s, .9) + blick(16.4, 22, 1, '#7a4a22') + blick(23.6, 22, -1, '#7a4a22') + p('M18.6 26.6H21.4', 'none', '#a83a52', .9) + p('M4.6 19.6Q14 15 20 7.6Q26 15 35.4 19.6Q20 23 4.6 19.6Z', '#e3b562', c.s) + p('M20 8V20.6M14 14.4L11.6 20.2M26 14.4L28.4 20.2', 'none', '#9a6a24', .8),
 };
-// Materialfiguren sind in 3D gerendert (tools/figuren3d.js)
+// Materialfiguren: klassische Form, flächig mit Material gefüllt (tools/figuren2d.js)
 const bild = n => new URL(`../bilder/figuren/${n}.webp`, import.meta.url).href;
 export const SAETZE = {
   klassisch: { name: 'Klassisch' },

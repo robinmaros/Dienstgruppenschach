@@ -31,7 +31,7 @@ Solange in `public/config.js` `null` steht, läuft eine Demo ohne Datenbank.
 | Brett | `public/js/brett.js` |
 | Designs / Figuren / Hintergründe | `public/js/design.js` / `public/js/figuren.js` / `tools/szenen.js`, `tools/bilder.js` |
 | Animationen | `public/js/effekte.js` |
-| Materialfiguren (3D) | `tools/figuren3d.js` → `public/bilder/figuren` |
+| Materialfiguren | `tools/figuren2d.js` → `public/bilder/figuren` |
 | Bot | `public/js/engine.js` (Suche), `public/js/bot.js` (Hintergrundprozess) |
 | Datenbank / Demo | `public/js/store.js` / `public/js/demo.js` |
 | Sicherheitsregeln (Quelle) | `tools/rules.js`, danach `npm run build:rules` |

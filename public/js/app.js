@@ -236,6 +236,7 @@ const akt = {
   async loeschen(id) { if (await frage('Partie endgültig löschen? Die Rangliste wird neu berechnet.', 'Löschen', true) && await tu({ ['games/' + id]: null }, 'Gelöscht.')) location.hash = 'partien'; },
   async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
   aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
+  mattspielen() { probe({ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', letzter: null, still: true, zuege: [] }); probe({ fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', letzter: ['h5', 'f7'], schach: 'bk', ende: true, zuege: [] }); },
   vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
   leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
   ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
@@ -378,7 +379,7 @@ function vDesign() {
     <h2>Selbst mischen</h2><div class="mix"><div>
     ${De.DESIGNS[s.d].art === 'farbe' ? `<h3>Helligkeit</h3>${chips('modus', { auto: { name: 'Wie das Handy' }, hell: { name: 'Hell' }, dunkel: { name: 'Dunkel' } }, s.m)}` : ''}
     <h3>Brett</h3>${chips('brett', De.BRETTER, t.brett)}<h3>Figuren</h3>${chips('satz', De.SAETZE, t.satz)}<h3>Hintergrund</h3>${chips('grund', De.GRUENDE, t.grund)}</div>
-    <div class="probe"><div class="figname">${[['k', 'König'], ['q', 'Dame'], ['r', 'Turm'], ['b', 'Läufer'], ['n', 'Springer'], ['p', 'Bauer']].map(([f, n]) => `<div>${figur('w', f)}${figur('b', f)}<small>${n}</small></div>`).join('')}</div><div id="probe" inert></div><button type="button" class="b breit" data-a="vorspielen">Schlagzug vorspielen</button></div></div></main>`;
+    <div class="probe"><div class="figname">${[['k', 'König'], ['q', 'Dame'], ['r', 'Turm'], ['b', 'Läufer'], ['n', 'Springer'], ['p', 'Bauer']].map(([f, n]) => `<div>${figur('w', f)}${figur('b', f)}<small>${n}</small></div>`).join('')}</div><div id="probe" inert></div><button type="button" class="b breit" data-a="vorspielen">Schlagzug vorspielen</button><button type="button" class="b breit" data-a="mattspielen">Matt vorspielen</button></div></div></main>`;
 }
 
 // Vorschau: spielt einen Schlagzug vor, damit man die Effekte des Designs sieht

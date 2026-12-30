@@ -1,5 +1,5 @@
 // Service Worker: Netz zuerst, Cache als Rückfall.
-const CACHE = 'schach-v3';
+const CACHE = 'schach-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'manifest.webmanifest', 'icon-192.png',
   ...['app', 'bot', 'brett', 'demo', 'design', 'effekte', 'elo', 'engine', 'figuren', 'store'].map(x => `js/${x}.js`), ...['chess', 'figuren', 'firebase'].map(x => `vendor/${x}.js`),
   ...['barlow-400', 'barlow-600', 'barlow-condensed-600', 'barlow-condensed-700'].map(x => `vendor/fonts/${x}.woff2`)];
