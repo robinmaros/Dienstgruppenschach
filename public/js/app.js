@@ -874,7 +874,25 @@ document.addEventListener('submit', async e => {
   if (raum) sag('pchat', spielerVon(S.games[raum]).filter(p => p !== ich), name(ich), t, 'spiel-' + raum); else sag('gruppe', aktive(), `${name(ich)} im Gruppenchat`, t, 'chat');
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && ($('#chat') || $('#pchat'))) { chatGelesen($('#chat') ? '' : offen); kopfNeu(); } });
-const kopfNeu = () => { const k = $('#kopf'); if (k) k.innerHTML = kopf(/^spiel(er)?-/.test(ansicht) ? '' : ansicht === 'elo' || ansicht === 'turnier' ? 'rangliste' : ansicht); };
+// Kopf- und Menüleiste bleiben beim Neuzeichnen stehen, nur geänderte Stellen werden angepasst. Safari auf dem iPhone flackert sonst
+function angleichen(alt, neu) {
+  if (alt.isEqualNode(neu)) return;
+  if (alt.nodeType !== 1 || alt.nodeName !== neu.nodeName) return void alt.replaceWith(neu);
+  for (const { name } of [...alt.attributes]) if (!neu.hasAttribute(name)) alt.removeAttribute(name);
+  for (const { name, value } of neu.attributes) if (alt.getAttribute(name) !== value) alt.setAttribute(name, value);
+  kinderAngleichen(alt, neu);
+}
+function kinderAngleichen(alt, neu) {
+  const a = [...alt.childNodes], n = [...neu.childNodes];
+  n.forEach((x, i) => a[i] ? angleichen(a[i], x) : alt.append(x)); a.slice(n.length).forEach(x => x.remove());
+}
+const kopfTab = () => /^spiel(er)?-/.test(ansicht) ? '' : { elo: 'rangliste', turnier: 'rangliste', auszug: 'laden', zauberschach: 'laden', aufgaben: 'spielen' }[ansicht] || ansicht;
+const kopfNeu = () => { const k = $('#kopf'), t = document.createElement('template'); if (k) { t.innerHTML = kopf(kopfTab()); kinderAngleichen(k, t.content); } };
+function seite(html) {
+  if (!$('#kopf')) app.innerHTML = '<div id="kopf"></div>';
+  const k = $('#kopf'), t = document.createElement('template'); t.innerHTML = html;
+  kopfNeu(); while (k.nextSibling) k.nextSibling.remove(); k.after(t.content);
+}
 // Neue Nachrichten ansagen: im offenen Raum gar nicht, sonst kurz unten
 let chatDa = null;
 function chatMelde() {
@@ -1655,8 +1673,8 @@ function render() {
   if (neu) { filmAus(); ply = null; drehung = false; mehr = 40; }
   if (m?.[1] === 'spiel') {
     const war = offen; offen = letztesSpiel = m[2]; const g = hole(offen);
-    if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); schau(); return spielBild(); }
-    app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
+    if (g && g.kind !== 'real' && war === offen && $('#spiel')) { kopfNeu(); schau(); return spielBild(); }
+    seite(vSpiel(offen));
     if ($('#spiel')) { setBrett = zweiDrei(brett($('#brett'), ziehe, Fx)); schau(); wachHalten(); spielBild(); dreiEinladen(); }
   } else if (h === 'chat' && !neu && $('#chat')) { chatBild(''); kopfNeu(); $('.chatkopf .b').textContent = merke.get('chatstumm') === 'ja' ? 'Hinweise einschalten' : 'Stumm schalten'; return schau(); // Schreibfeld in Ruhe lassen
   } else if (h === 'raetsel' && !neu && $('#raetsel') && rz.tag === Ta.tagVon(store.now())) { kopfNeu(); rzBild(); return schau(); // laufende Züge nicht unterbrechen
@@ -1664,12 +1682,12 @@ function render() {
   } else {
     offen = null; drei = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' || h === 'zauberschach' ? 'laden' : h === 'aufgaben' ? 'spielen' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'aufgaben' ? vAufgaben() : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
+    seite(m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'aufgaben' ? vAufgaben() : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if (h === 'raetsel') { rzBrett = brett($('#rbrett'), rzZug, Fx); rz.still = true; rzBild(); }
     if (h === 'zauberschach') zauberRuhe();
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
-    if (!neu) scrollTo(0, y);
+    if (!neu && scrollY !== y) scrollTo(0, y);
   }
   if (neu && h !== 'chat') scrollTo(0, 0);
   schau();

@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [57, '2026-12-31T20:58Z', 'Ruhige Leisten', ['!Kopf- und Menüleiste werden nicht mehr bei jeder Änderung neu aufgebaut und sollten auf dem iPhone nicht mehr flackern.']],
   [56, '2026-12-31T20:52Z', 'Laden oben rechts', ['Unter deinen Talern steht jetzt „Laden“. Ein Tipp darauf bringt dich direkt hin.']],
   [55, '2026-12-31T20:07Z', 'Aufgaben', ['Ab dem 1. Januar gibt es jeden Tag eine kleine Aufgabe. Wer sie an 5 Tagen der Woche schafft, bekommt einen Bonus.', 'Dazu kommt jede Woche eine Herausforderung passend zu deiner Stärke. Je weiter oben du stehst, desto schwerer wird es und desto mehr Taler gibt es.', 'Eigene Aufgaben gibt es auch rund um den Thron. Alles steht auf der Startseite unter „Aufgabe des Tages“.']],
   [54, '2026-12-31T18:34Z', 'Zuletzt online: du entscheidest', ['Die anderen sehen deine Zeit nur, wenn du es einschaltest. Die App fragt dich einmal, ändern kannst du es jederzeit in deinem Profil.']],
