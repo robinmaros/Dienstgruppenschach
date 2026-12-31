@@ -47,14 +47,15 @@ export async function firebaseStore(config) {
       if (p.off === 'bann') return s.pid; // darf nichts schreiben, die App zeigt den Hinweis
       try { await update({ ['players/' + s.pid + '/gesehen']: FB.serverTimestamp() }); return s.pid; } catch { return null; } // PIN wurde zurückgesetzt
     },
-    abmelden: pid => update({ [`presence/${pid}/${uid}`]: null, ['sessions/' + uid]: null }),
+    async abmelden(pid) { await update({ [`players/${pid}/gesehen`]: FB.serverTimestamp() }).catch(() => {}); return update({ [`presence/${pid}/${uid}`]: null, ['sessions/' + uid]: null }); },
     praesenz(pid) {
       const p = ref(`presence/${pid}/${uid}`);
       return FB.onValue(ref('.info/connected'), async s => {
         if (!s.val()) return;
         await FB.onDisconnect(p).remove();
         await FB.onDisconnect(ref(`players/${pid}/schaut`)).remove().catch(() => {}); // wer weg ist, schaut nicht mehr zu
-        update({ [`presence/${pid}/${uid}`]: true }).catch(() => {});
+        await FB.onDisconnect(ref(`players/${pid}/gesehen`)).set(FB.serverTimestamp()).catch(() => {}); // für „zuletzt online“
+        update({ [`presence/${pid}/${uid}`]: true, [`players/${pid}/gesehen`]: FB.serverTimestamp() }).catch(() => {});
       });
     },
   };
