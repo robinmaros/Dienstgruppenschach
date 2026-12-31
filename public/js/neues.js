@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [54, '2026-12-31T18:34Z', 'Zuletzt online: du entscheidest', ['Die anderen sehen deine Zeit nur, wenn du es einschaltest. Die App fragt dich einmal, ändern kannst du es jederzeit in deinem Profil.']],
   [53, '2026-12-31T18:27Z', 'Zuletzt online', ['Bei den Mitspielern und auf jedem Profil steht jetzt, wann jemand zuletzt in der App war.']],
   [52, '2026-12-31T17:52Z', 'Zauberschach', ['Neu im Laden: ein Brett in 3D mit Statuen aus Stein, die sich gegenseitig zerschlagen. Die Vorschau kann jeder ansehen.', 'Kaufen kannst du es erst, wenn alle sechs Statuen wach sind. Dafür musst du mit jeder Figur oft genug schlagen. Deine bisherigen Partien zählen mit.', 'Einer kauft, beide spielen: Besitzt es dein Gegner, kannst du es in eurer Partie unter dem Brett einschalten.']],
   [51, '2026-12-31T13:46Z', 'Design „Winterdienst“ im Dienstpass', ['Wer im Dienstpass Stufe 20 erreicht, bekommt ein eigenes Design: Eisbrett, verschneite Wache, Schneemänner als Bauern. Auch ohne Goldspur. Der Pinguin liegt jetzt auf Stufe 19.']],

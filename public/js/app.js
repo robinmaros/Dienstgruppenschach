@@ -47,8 +47,8 @@ const wer = (p, innen) => istBot(p) ? `<span>${innen}</span>` : `<a href="#spiel
 const nm = p => esc(name(p));
 const elo = p => W.stats[p]?.elo ?? START;
 const online = p => p === ich || istBot(p) || !!S.presence[p];
-// Beim Öffnen und beim Verlassen der App merkt sich die Datenbank den Zeitpunkt
-const zuletzt = p => { const t = S.players[p]?.gesehen; if (online(p) || !t) return ''; const w = wann(t); return `zuletzt online ${/^\d/.test(w) ? 'am ' : ''}${w}`; };
+// Beim Öffnen und beim Verlassen der App merkt sich die Datenbank den Zeitpunkt. Andere sehen ihn nur, wenn man es eingeschaltet hat
+const zuletzt = p => { const t = S.players[p]?.gesehen; if (online(p) || !t || S.players[p].zuletzt !== 'an') return ''; const w = wann(t); return `zuletzt online ${/^\d/.test(w) ? 'am ' : ''}${w}`; };
 const punkt = p => `<span class="on${online(p) ? ' ja' : ''}" title="${online(p) ? 'online' : 'offline'}"></span>`;
 // Profilbild mit Rahmen und Online-Punkt; ohne gekauftes Bild der Anfangsbuchstabe
 let gabenC = null; // wie kontoC: bei jeder Änderung der Daten neu
@@ -175,6 +175,11 @@ const PUSHWEG = {
   pc: { name: 'Computer', schritte: ['Klick unten auf <b>Einschalten</b>.', 'Der Browser fragt nach. Klick auf <b>Zulassen</b>.', 'Der Browser muss laufen, damit etwas ankommt. Die Seite selbst darf zu sein.'], hilfe: 'Klick links neben der Adresse auf das Symbol und erlaube dort die <b>Benachrichtigungen</b>. Kommt trotzdem nichts, schau in den Einstellungen deines Computers nach, ob der Browser Benachrichtigungen zeigen darf.' },
 };
 // Einmal auf jedem Gerät von selbst zeigen; wer sie schon an hat, bekommt gleich die Auswahl
+// Jeden einmal fragen; bis dahin bleibt die Zeit ausgeblendet
+function zuletztFrage() {
+  if (S.players[ich]?.zuletzt || merke.get('zuletztfrage-' + ich)) return;
+  feiere(() => { merke.set('zuletztfrage-' + ich, '1'); if (!S.players[ich]?.zuletzt) akt.zuletzt(); }, 1100);
+}
 function pushHinweis() {
   if (!dienst() || merke.get('pushinfo-' + ich)) return;
   feiere(() => { merke.set('pushinfo-' + ich, '1'); pushAn() ? akt.pushwahl() : akt.pushhilfe(); }, 1000);
@@ -743,6 +748,10 @@ const akt = {
     zeigeDlg(`<form><h2>Züge vor dem Abschicken bestätigen?</h2><fieldset>${wahl('r', [['', 'Aus'], ['ohne', 'Nur ohne Uhr'], ['immer', 'Immer']], S.players[ich]?.fragen || '')}</fieldset><p class="klein">Du siehst deinen Zug erst als Pfeil und tippst dann auf „Ziehen“. Auch bei „Aus“ fragt die App nach, wenn du gerade erst den Bildschirm entsperrt hast.</p><button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/fragen`]: r || null }, { ohne: 'Partien ohne Uhr: Züge werden bestätigt.', immer: 'Alle Züge werden bestätigt.' }[r] || 'Züge gehen direkt raus.'); };
   },
+  zuletzt() {
+    zeigeDlg(`<form class="zuletztf"><h2>Zuletzt online anzeigen?</h2><p>Die anderen sehen dann, wann du zuletzt in der App warst, zum Beispiel „vor 3 Std.“.</p><fieldset>${wahl('r', [['an', 'Ja, anzeigen'], ['aus', 'Nein, ausblenden']], S.players[ich]?.zuletzt || 'aus')}</fieldset><p class="klein">Der grüne Punkt, solange du die App offen hast, bleibt in jedem Fall. Ändern kannst du das jederzeit in deinem Profil.</p><button class="b voll breit">Speichern</button></form>`);
+    dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/zuletzt`]: r }, r === 'an' ? 'Die anderen sehen, wann du zuletzt da warst.' : 'Deine Zeit ist für die anderen ausgeblendet.'); };
+  },
   ruhe() {
     zeigeDlg(`<form><h2>Welche Reaktionen willst du sehen?</h2><fieldset>${wahl('r', [['', 'Alle'], ['zu', 'Nur vom Gegner'], ['alle', 'Keine']], ruhe(ich))}</fieldset><p class="klein">Das gilt auch für Hinweise aus dem Chat der Partie. Gilt für alle deine Partien, bis du es wieder änderst.</p><button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/ruhe`]: r || null }, { zu: 'Reaktionen von Zuschauern sind aus.', alle: 'Alle Reaktionen sind aus.' }[r] || 'Du siehst wieder alle Reaktionen.'); };
@@ -1285,7 +1294,7 @@ function vSpieler(p) {
   const chef = S.admin === ich, admin = leitung(), verw = darfBei(p);
   return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}${hiess(S.players[p].taler, store.now()) ? `<p>Hieß vorher ${esc(hiess(S.players[p].taler, store.now()))}</p>` : ''}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${p === ich ? '' : online(p) ? '<p>Gerade online</p>' : zuletzt(p) ? `<p>${zuletzt(p).replace('z', 'Z')}</p>` : ''}${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}${chef ? `<small class="ptaler">${taler(guthaben(p))}</small>` : ''}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><a class="b" href="#ideen">Ideen und Fehler</a><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="zuletzt">Zuletzt online: ${S.players[p].zuletzt === 'an' ? 'an' : 'aus'}</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><a class="b" href="#ideen">Ideen und Fehler</a><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${p === ich && dienst() ? pushTeil() : ''}
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
@@ -1734,7 +1743,7 @@ function start(pid) {
       kontoC = gabenC = null; passC = {};
       if (k === 'games') { roh = S.games; spieleNeu(); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); pushHinweis(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); zuletztFrage(); pushHinweis(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
