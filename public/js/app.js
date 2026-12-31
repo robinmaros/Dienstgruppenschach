@@ -644,6 +644,7 @@ const akt = {
   werte() {
     zeigeDlg(`<div><h2>Was ist welche Figur wert?</h2><ul class="liste werte">${[...'pnbrq'].map(t => `<li>${figur('w', t)}<div>${FIGNAME[t]}</div><b>${WERT[t]} ${WERT[t] === 1 ? 'Punkt' : 'Punkte'}</b></li>`).join('')}<li>${figur('w', 'k')}<div>König</div><b>unbezahlbar</b></li></ul><p>Unter jedem Namen siehst du, was die Person geschlagen hat. „+3“ heißt: Ihre Figuren auf dem Brett sind zusammen 3 Punkte mehr wert.</p><p class="klein">Die Punkte sind nur eine Orientierung. Gewonnen hat, wer mattsetzt.</p><button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
   },
+  diamant(v) { tu({ [`players/${ich}/taler/an/diamant`]: v === 'an' ? true : null }, v === 'an' ? 'Diamant angelegt.' : 'Wieder in Gold.'); },
   zumregal(r) { regal = r; location.hash = 'laden'; },
   goldspur() {
     const x = passVon(ich).jetzt, m = passVon(ich).monat, th = Ps.thema(m), fehlt = Ps.GOLDPREIS - konto().stand, sofort = Object.entries(th.gold).filter(([st]) => +st <= x.stufe).map(([, y]) => y); if (x.gold || !Ps.laeuft(store.now())) return;
@@ -915,6 +916,7 @@ function talerMelde() {
   const pakete = Ta.trost(ich, W), letztes = pakete.at(-1);
   for (const x of pakete) fertig.push(['t' + x.id, x === letztes && store.now() - x.ts < 1728e5 ? () => paeckchen(x) : null]); // Ältere zählen still mit
   for (const [w, n] of Object.entries(Ta.TROST)) if ((W.stats[ich]?.n || 0) >= n) fertig.push(['u' + w, () => trostpreis(w, n)]);
+  if (Ta.goldZahl(S.players[ich]?.taler, gaben().waren[ich]) === 16) fertig.push(['dia', diaFenster]);
   const kenne = merke.get('taler-' + ich), alt = (kenne || '').split(',');
   if (kenne == null || fertig.some(([k]) => !alt.includes(k))) merke.set('taler-' + ich, ['da', ...fertig.map(([k]) => k)].join());
   if (kenne != null) return fertig.filter(([k]) => !alt.includes(k)).forEach(([k, f]) => !f ? 0 : k[0] !== 'w' ? feiere(f, 1600) : setTimeout(() => ich && f(), 1800));
@@ -1199,7 +1201,7 @@ function spielBild() {
   const a = !live && analysen.get(aKey(g))?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
   const vs = vorschlagJetzt(id, g), rat = vs ? vs.z.from + vs.z.to : live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
-  setBrett({ gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, matt: !seh && c.isCheckmate() && `${name(c.turn() === 'w' ? g.b : g.w)} gewinnt`, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
+  setBrett({ dia: { w: an(g.w).dia, b: an(g.b).dia }, gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, matt: !seh && c.isCheckmate() && `${name(c.turn() === 'w' ? g.b : g.w)} gewinnt`, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
     schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
@@ -1273,11 +1275,19 @@ async function rueck(w) {
 }
 const hatEinzeln = k => !!S.players[ich]?.taler?.kauf?.[`gold-${k}`] || !!gaben().waren[ich]?.has(`gold-${k}`);
 // Die eigenen zwei Reihen zum Antippen
+const diaBild = () => `<span class="goldp">${figur('w', 'q', 'dia')}${figur('b', 'n', 'dia')}</span>`;
+const diaFenster = () => {
+  ton(784, 988, 1175, 1568, 1976); navigator.vibrate?.([50, 40, 50, 40, 220]);
+  geldFenster('<h2>Diamant freigeschaltet!</h2><p>Deine goldene Armee ist komplett. Ab jetzt kannst du alle 16 Figuren in Diamant spielen, und jeder am Brett sieht es.</p>', 'Später', '', diaBild());
+  dlg.querySelector('.reihe').insertAdjacentHTML('afterbegin', '<button type="button" class="b voll" id="gleich">Gleich anlegen</button>'); $('#gleich').onclick = () => { dlg.close(); akt.diamant('an'); };
+};
+// Vorher sieht das nur der Verwalter, alle anderen bekommen eine Andeutung
+const diaFeld = n => { const auf = an(ich).dia; return n < 16 && S.admin !== ich ? '' : `<section class="diafeld">${diaBild()}<div><h3>Diamant</h3><p>${n === 16 ? auf ? 'Alle deine Figuren funkeln in Diamant.' : 'Freigeschaltet, weil du alle 16 in Gold hast.' : 'Geheim, das siehst nur du als Verwalter. Wer alle 16 Figuren in Gold hat, schaltet es frei.'}</p></div>${n === 16 ? `<button class="b" data-a="diamant" data-v="${auf ? 'aus' : 'an'}">${auf ? 'Zurück zu Gold' : 'Diamant anlegen'}</button>` : ''}</section>`; };
 function goldBrett() {
   const mein = Object.keys(Ta.GOLD).filter(k => hatWare(ich, 'gold', k)), traeg = an(ich).gold, nach = Object.keys(Ta.GOLD).sort((a, b) => (b[0] === 'p') - (a[0] === 'p')), einzel = f => Object.entries(Ta.GOLD).find(([k]) => k[0] === f)[1][1];
   return `<p>Tippe die Figur an, die golden werden soll. Sie glänzt dann in jeder Partie, egal wohin sie zieht. Mit Schwarz ist es die Figur auf derselben Linie.</p>
-    <div class="goldbrett">${nach.map(k => { const [n, preis] = Ta.GOLD[k], da = mein.includes(k), auf = traeg.includes(k), i = 'abcdefgh'.indexOf(k[1]) + (k[0] === 'p' ? 0 : 1); return `<button class="${i & 1 ? 'd' : 'h'}${da ? auf ? ' an' : ' da' : ''}" data-a="ware" data-v="gold-${k}" aria-label="${n}, ${auf ? 'angelegt' : da ? 'gehört dir' : `${preis} Taler`}">${figur('w', k[0], da)}</button>`; }).join('')}</div>
-    <p class="goldstand"><b>${mein.length} von 16</b> ${mein.length === 16 ? 'Deine goldene Armee ist komplett.' : 'gehören dir. Wer alle hat, bekommt den Erfolg „Goldene Armee“.'}</p><progress max="16" value="${mein.length}"></progress>
+    <div class="goldbrett">${nach.map(k => { const [n, preis] = Ta.GOLD[k], da = mein.includes(k), auf = traeg.includes(k), i = 'abcdefgh'.indexOf(k[1]) + (k[0] === 'p' ? 0 : 1); return `<button class="${i & 1 ? 'd' : 'h'}${da ? auf ? ' an' : ' da' : ''}" data-a="ware" data-v="gold-${k}" aria-label="${n}, ${auf ? 'angelegt' : da ? 'gehört dir' : `${preis} Taler`}">${figur('w', k[0], da && (an(ich).dia ? 'dia' : true))}</button>`; }).join('')}</div>
+    <p class="goldstand"><b>${mein.length} von 16</b> ${mein.length === 16 ? 'Deine goldene Armee ist komplett.' : 'gehören dir. Wer alle hat, bekommt den Erfolg „Goldene Armee“.'}</p><progress max="16" value="${mein.length}"></progress>${mein.length < 16 ? '<p class="klein">Man munkelt, dass danach noch etwas kommt …</p>' : ''}${diaFeld(mein.length)}
     <ul class="liste lohn">${[['p', 'Bauer'], ['n', 'Springer'], ['b', 'Läufer'], ['r', 'Turm'], ['q', 'Dame'], ['k', 'König']].map(([f, n]) => `<li><div>${n}</div>${taler(einzel(f))}</li>`).join('')}</ul>
     <p class="klein">Selbst Gekauftes kannst du für die Hälfte zurückgeben, Geschenktes nicht.</p>`;
 }

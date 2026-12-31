@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [46, '2026-12-31T03:51Z', 'Ein Geheimnis im Laden', ['Bei den goldenen Figuren gibt es jetzt ein Geheimnis. Wer alle 16 hat, findet es heraus.', '!Es sind Diamantfiguren. Nur du siehst sie schon vorher im Laden bei den goldenen Figuren.']],
   [45, '2026-12-31T03:44Z', 'Wetten mit Ansage', ['Wettet jemand auf deine Partie, siehst du es jetzt groß: wer an dich glaubt und wer gegen dich setzt. Mit Spruch.', 'Wer das nicht möchte, stellt in der Partie über die Glocke die Reaktionen von Zuschauern aus.', 'Auf Wunsch auch als Benachrichtigung: im Profil unter Benachrichtigungen.']],
   [44, '2026-12-31T03:38Z', 'Taler im Profil', ['!Auf jedem Profil stehen die Taler jetzt direkt beim Elo. Das siehst nur du.']],
   [43, '2026-12-31T03:30Z', 'Taler von allen und Bann', ['!In deinem Profil unter „Verwaltung“ siehst du jetzt die Kontostände aller Spieler. Nur du kannst das öffnen.', '!Aus „Ausblenden“ wird „Bannen“: Die Person kommt dann wirklich nicht mehr rein.', '!Du siehst bei deinen offenen Erfolgen jetzt auch, was hinter den geheimen steckt.']],

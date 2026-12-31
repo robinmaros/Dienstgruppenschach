@@ -4,7 +4,8 @@ const FELD = (i, flip) => { const r = flip ? i >> 3 : 7 - (i >> 3), f = flip ? 7
 const NAMEN = { k: 'König', q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer', p: 'Bauer' };
 const bildchen = (c, p, k) => `<svg class="${k}" viewBox="0 0 40 40" aria-hidden="true"><use href="#${c}${p}"/></svg>`;
 // Goldene Figuren bekommen einen Lichtschein darüber, auf ihre Form zugeschnitten (Masken setzt design.js)
-export const figur = (c, p, gold) => gold ? `<span class="fig gfig" aria-hidden="true">${bildchen(c, p, `gold-${c}`)}<span class="schein s-${c}${p}"><i></i></span></span>` : bildchen(c, p, 'fig');
+// gold: true oder 'dia' für die Diamantfiguren
+export const figur = (c, p, gold) => gold ? `<span class="fig gfig${gold === 'dia' ? ' dfig' : ''}" aria-hidden="true">${bildchen(c, p, `${gold === 'dia' ? 'dia' : 'gold'}-${c}`)}<span class="schein s-${c}${p}${gold === 'dia' ? ' dia' : ''}"><i></i></span></span>` : bildchen(c, p, 'fig');
 const TAKT = 5; // Sekunden, wie die Animation „schein“ in style.css
 
 export function ausFen(fen) {
@@ -40,7 +41,7 @@ export function brett(el, onZug, fx) {
       b.className = [(x + y) & 1 ? 'd' : 'h', st.letzter?.includes(f) && f !== ankunft && 'letzt', f === wahl && 'wahl', p && st.schach === p && !ankunft && 'schach', st.matt && st.schach === p && fall !== 'steht' && (fall ? 'matt faellt' : 'matt'), st.sicht && !st.sicht.has(f) && 'nebel', st.huegel?.includes(f) && 'huegel',
         zs.some(z => z.to === f) && (p ? 'schlag' : 'ziel'), ziele(f).length && 'kann'].filter(Boolean).join(' ');
       b.setAttribute('aria-label', f + (p ? ` ${p[0] === 'w' ? 'weißer' : 'schwarzer'} ${NAMEN[p[1]]}${st.matt && st.schach === p ? ', schachmatt' : ''}` : ''));
-      const html = (p ? figur(p[0], p[1], st.gold?.has(f)) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
+      const html = (p ? figur(p[0], p[1], st.gold?.has(f) && (st.dia?.[p[0]] ? 'dia' : true)) : '') + (y === 7 ? `<i class="l">${f[0]}</i>` : '') + (x === 0 ? `<i class="z">${f[1]}</i>` : '');
       if (b._h !== html) {
         b.innerHTML = html; b._h = html;
         const s = b.querySelector('.schein i'); if (s) s.style.animationDelay = `${((x + y) * .1 - performance.now() / 1e3 % TAKT).toFixed(2)}s`; // als Welle übers Brett, auch nach einem Zug im Takt

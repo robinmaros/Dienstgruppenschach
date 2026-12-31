@@ -61,7 +61,9 @@ export function besitzt(t, regal, k, bekommen) {
 // Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht. gold: Kürzel der einzelnen Figuren
 export function traegt(t, bekommen) {
   const an = t?.an || {}, ok = r => besitzt(t, r, an[r], bekommen) ? an[r] : null;
-  return { bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), extra: ok('extra'), gold: Object.keys(GOLD).filter(k => (an.gold?.[k] ?? an.gold?.[k[0]]) && besitzt(t, 'gold', k, bekommen)) };
+  // Diamant ist geheim: Den gibt es erst, wenn alle 16 Figuren golden sind, und dann für alle auf einmal
+  const dia = !!an.diamant && goldZahl(t, bekommen) === 16;
+  return { dia, bild: ok('bild'), rahmen: ok('rahmen'), titel: ok('titel'), extra: ok('extra'), gold: Object.keys(GOLD).filter(k => dia || (an.gold?.[k] ?? an.gold?.[k[0]]) && besitzt(t, 'gold', k, bekommen)) };
 }
 export const goldZahl = (t, bekommen) => Object.keys(GOLD).filter(k => besitzt(t, 'gold', k, bekommen)).length;
 // Felder, auf denen nach diesen Zügen goldene Figuren stehen. gold: { w: Kürzel, b: Kürzel }

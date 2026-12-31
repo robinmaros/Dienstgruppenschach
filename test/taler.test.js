@@ -44,7 +44,7 @@ test('Wetten: Gewinn, Verlust, Remis, offen und ungültig', () => {
 });
 test('Laden: nur Gekauftes wird getragen, Preise werden abgezogen, jedes Bild gibt es', () => {
   const t = { kauf: { 'bild-hund': 1, 'gold-k': 1 }, an: { bild: 'hund', rahmen: 'gold', gold: { k: true, q: true } } };
-  assert.deepEqual(traegt(t), { bild: 'hund', rahmen: null, titel: null, extra: null, gold: ['ke'] }); assert.deepEqual(traegt(undefined).gold, []);
+  assert.deepEqual(traegt(t), { dia: false, bild: 'hund', rahmen: null, titel: null, extra: null, gold: ['ke'] }); assert.deepEqual(traegt(undefined).gold, []);
   assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).aus, 400); assert.equal(rechne('a', P({ a: { name: 'A', taler: t } }), {}).stand, 0);
   for (const [k, [n, preis, satz, f]] of Object.entries(BILDER)) assert.ok(n && (preis > 0 || `bild-${k}` in TROST) && (satz === 'saison' ? SAISONBILDER.includes(f) : SAETZE[satz].form[f[1]] && /^[wb]$/.test(f[0])), k);
 });
@@ -111,4 +111,9 @@ test('Titel vom Verwalter: nur er kann sie verleihen', () => {
   const t = NUR => ({ kauf: { [NUR]: 5 } }), players = P({ a: { name: 'A', taler: { ...t('titel-beta'), gabe: { x: { an: 'b', ware: 'titel-beta', ts: 5 } }, verleih: { y: { an: 'b', ware: 'titel-beta', ts: 5 } } } }, c: { name: 'C', taler: { verleih: { z: { an: 'b', ware: 'titel-jaeger', grund: 'Danke', ts: 6 }, k: { an: 'b', ware: 'titel-endgegner', ts: 6 } } } } });
   assert.equal(besitzt(players.a.taler, 'titel', 'beta', new Set()), false); assert.equal(gaben(players).length, 0);
   assert.deepEqual(verliehen(players, 'c').map(x => [x.an, x.ware, x.grund]), [['b', 'titel-jaeger', 'Danke']]); assert.equal(besitzt({}, 'titel', 'jaeger', new Set(['titel-jaeger'])), true); assert.deepEqual(verliehen({}, null), []);
+});
+
+test('Diamant gibt es nur mit allen 16 goldenen Figuren', () => {
+  const alle = Object.fromEntries(Object.keys(GOLD).map(k => ['gold-' + k, 5])), t = { kauf: alle, an: { diamant: true } }; assert.equal(traegt(t).dia, true); assert.equal(traegt(t).gold.length, 16);
+  assert.equal(traegt({ kauf: alle }).dia, false); const { 'gold-pa': _, ...ohne } = alle; assert.equal(traegt({ kauf: ohne, an: { diamant: true } }).dia, false); assert.equal(traegt({ kauf: ohne, an: { diamant: true } }).gold.length, 0);
 });
