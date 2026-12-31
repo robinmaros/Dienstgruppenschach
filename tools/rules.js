@@ -3,8 +3,9 @@ import { writeFileSync } from 'node:fs';
 
 const member = `auth != null && root.child('members').child(auth.uid).exists() && root.child('members').child(auth.uid).val() === root.child('code').val()`;
 const me = `root.child('sessions').child(auth.uid).child('pid').val()`;
-const player = `${member} && root.child('sessions').child(auth.uid).exists() && root.child('pins').child(${me}).val() === root.child('sessions').child(auth.uid).child('pin').val()`;
+const player = `${member} && root.child('sessions').child(auth.uid).exists() && root.child('pins').child(${me}).val() === root.child('sessions').child(auth.uid).child('pin').val() && root.child('players').child(${me}).child('off').val() !== 'bann'`;
 const admin = `(${player} && root.child('admin').val() === ${me})`;
+// Wer gebannt ist (off === 'bann'), kann nichts mehr schreiben, auch den Bann nicht selbst aufheben
 // Stellvertreter: ernennt nur der Verwalter. Sie verwalten alle außer ihm selbst, bei ihm dürfen sie nur Geschenke, Titel und Turniere ablegen
 const stellv = `(${player} && root.child('vertreter').child(${me}).val() === true)`;
 const chef = `$pid === root.child('admin').val()`, nichtChef = `$pid !== root.child('admin').val()`;

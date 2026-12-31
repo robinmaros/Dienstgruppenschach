@@ -131,4 +131,10 @@ test('Regeln', async t => {
     await b.up({ 'pins/cem': null }); await c.up({ 'pins/cem': P('3') });
     await a.up({ 'vertreter/ben': null }); await nein(b.up({ 'players/cem/name': 'x' })); await nein(b.up({ 'pins/cem': null })); await nein(b.up({ 'players/anna/turnier/t1': { name: 'T' } }));
   });
+  await t.test('Bann', async () => {
+    await nein(b.up({ 'players/cem/off': 'bann' }), 'ohne Rechte'); await a.up({ 'offers/ob': { from: 'anna', to: 'cem', col: 'w', tc: 0, inc: 0, ts: TS() } });
+    await a.up({ 'players/cem/off': 'bann' });
+    await nein(c.up({ 'players/cem/off': null }), 'selbst aufheben'); await nein(c.up({ 'players/cem/chat/x': { t: 'Hallo', ts: TS() } }), 'schreiben'); await nein(c.up({ 'offers/oc': { from: 'cem', to: 'anna', col: 'w', tc: 0, inc: 0, ts: TS() } }), 'herausfordern');
+    await a.up({ 'offers/ob': null, 'players/cem/off': null }); await c.up({ 'players/cem/name': 'cem' });
+  });
 });

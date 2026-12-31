@@ -72,8 +72,9 @@ const beiname = p => { const t = an(p).titel; return t ? `<em class="beiname">${
 const muenze = '<svg class="muenze" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#b87812"/><circle cx="12" cy="11.4" r="10.4" fill="#f5c542"/><circle cx="12" cy="11.4" r="7.9" fill="none" stroke="#c98a18" stroke-width="1.3"/><path d="M7.4 14.6h9.2l.9-6-3 2L12 6.8 9.500 10.600l-3-2z" fill="#a86a0c"/></svg>';
 const taler = n => `<span class="taler">${muenze}${n}</span>`;
 let kontoC = null; // wird bei jeder Änderung der Daten neu berechnet
-const kontoDaten = () => ({ players: S.players, games: S.games, W, L, hat: meinStand().hat, pokale: (titel()[ich] || []).length, jetzt: store.now(), admin: S.admin, pass: passVon(ich) });
+const kontoDaten = (p = ich) => ({ players: S.players, games: S.games, W, L, hat: meinStand(p).hat, pokale: (titel()[p] || []).length, jetzt: store.now(), admin: S.admin, pass: passVon(p) });
 const konto = () => kontoC ??= Ta.konto(ich, kontoDaten());
+const guthaben = p => p === ich ? konto().stand : Ta.konto(p, kontoDaten(p)).stand; // von anderen zeigt die App es nur dem Verwalter
 // Warum eine Partie keine Taler gebracht hat, sonst ''
 const ohneText = id => { const x = konto().ohne[id]; return !x ? '' : `${konto().partie[id] ? '' : 'Keine Taler: '}Pro Tag zählen ${x.max} ${x.art === 'spass' ? 'Spaßpartien' : x.art === 'paar' ? `Partien gegen ${nm(x.wer)}` : 'Partien'}, das war die ${x.nr}.`; };
 const gesucht = () => { const m = {}; for (const k of Ta.kopfgelder(S.players, W, store.now())) if (k.stand === 'offen' && !S.players[k.auf].off) (m[k.auf] ??= { p: k.auf, n: 0, von: [] }, m[k.auf].n += k.n, m[k.auf].von.push(k.von)); return Object.values(m).sort((a, b) => b.n - a.n); };
@@ -314,8 +315,8 @@ const umwandlung = zs => new Promise(r => {
 });
 function zeigeDlg(html) { dlg.innerHTML = html + '<button type="button" class="zu" data-a="zu" aria-label="Schließen">×</button>'; if (!dlg.open) dlg.showModal(); }
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-const frage = (text, ja, gefahr) => new Promise(r => {
-  zeigeDlg(`<h2>${esc(text)}</h2><div class="reihe"><button type="button" class="b" data-a="zu">Abbrechen</button><button type="button" class="b ${gefahr ? 'rot' : 'voll'}" id="ja">${esc(ja)}</button></div>`);
+const frage = (text, ja, gefahr, dazu = '') => new Promise(r => {
+  zeigeDlg(`<h2>${esc(text)}</h2>${dazu ? `<p>${esc(dazu)}</p>` : ''}<div class="reihe"><button type="button" class="b" data-a="zu">Abbrechen</button><button type="button" class="b ${gefahr ? 'rot' : 'voll'}" id="ja">${esc(ja)}</button></div>`);
   let ok = false; $('#ja').onclick = () => { ok = true; dlg.close(); };
   dlg.addEventListener('close', () => r(ok), { once: true });
 });
@@ -420,7 +421,7 @@ const akt = {
   async vertreter(p) { // nur Verwalter
     if (vertritt(p)) { if (await frage(`${name(p)} ist dann nicht mehr Stellvertreter. Schon vergebene Taler und Titel bleiben.`, 'Beenden', true)) tu({ [`vertreter/${p}`]: null }, `${name(p)} ist nicht mehr Stellvertreter.`); return; }
     const id = CONFIG?.projectId, fehlt = vertreterGeht === false;
-    zeigeDlg(`<form><h2>${nm(p)} als Stellvertreter?</h2><p><b>Darf:</b> Taler und Titel vergeben, Turniere leiten, Ergebnisse bestätigen, Partien und Chatnachrichten löschen, Meldungen beantworten, Namen ändern, PINs zurücksetzen und Leute ausblenden.</p><p><b>Darf nicht:</b> dein Konto anfassen, sich selbst beschenken, den Gruppencode oder die Benachrichtigungen ändern und weitere Stellvertreter ernennen.</p><p class="klein">Wer eine PIN zurücksetzt, kann danach selbst eine neue festlegen und sich als diese Person anmelden. Nimm also jemanden, dem alle vertrauen.</p>
+    zeigeDlg(`<form><h2>${nm(p)} als Stellvertreter?</h2><p><b>Darf:</b> Taler und Titel vergeben, Turniere leiten, Ergebnisse bestätigen, Partien und Chatnachrichten löschen, Meldungen beantworten, Namen ändern, PINs zurücksetzen und Leute bannen.</p><p><b>Darf nicht:</b> dein Konto anfassen, sich selbst beschenken, den Gruppencode oder die Benachrichtigungen ändern und weitere Stellvertreter ernennen.</p><p class="klein">Wer eine PIN zurücksetzt, kann danach selbst eine neue festlegen und sich als diese Person anmelden. Nimm also jemanden, dem alle vertrauen.</p>
       ${fehlt ? `<p>Vorher braucht die Datenbank einmal neue Regeln:</p><ol class="schritte"><li>Kopiere die Regeln.<button type="button" class="b breit" id="rkop">Regeln kopieren</button></li><li>Öffne Firebase und melde dich an. Du landest bei den Regeln.<a class="b breit" target="_blank" rel="noopener" href="https://console.firebase.google.com/project/${esc(id)}/database/${esc(id)}-default-rtdb/rules">Firebase öffnen</a></li><li>Tippe in den Text, wähle <b>alles</b> aus, lösche es und füge die kopierten Regeln ein. Dann auf <b>Veröffentlichen</b> tippen.</li><li>Komm hierher zurück und tippe unten auf den Knopf.</li></ol><p class="klein">Spieler, Partien und Taler bleiben dabei unverändert.</p>` : ''}<p class="fehler" role="alert"></p><button class="b voll breit">Zum Stellvertreter machen</button></form>`);
     if (fehlt) { const text = fetch('regeln.txt').then(x => { if (!x.ok) throw 0; return x.text(); }); text.catch(() => {}); $('#rkop').onclick = async e => { const k = e.target; try { await navigator.clipboard.writeText(await text); k.textContent = 'Kopiert ✓'; } catch { k.textContent = 'Kopieren hat nicht geklappt'; } }; }
     const fo = dlg.querySelector('form'); fo.onsubmit = async e => {
@@ -430,7 +431,11 @@ const akt = {
     };
   },
   async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
-  aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
+  async bann(p) {
+    if (S.players[p].off) return tu({ [`players/${p}/off`]: null }, `${name(p)} ist wieder dabei.`);
+    if (!await frage(`${name(p)} bannen?`, 'Bannen', true, 'Die Person kann dann nicht mehr spielen oder schreiben und verschwindet aus den Listen. Laufende Partien enden nach 24 Stunden ohne Zug. Du kannst den Bann jederzeit aufheben.')) return;
+    tu({ [`players/${p}/off`]: 'bann', ...Object.fromEntries(Object.entries(S.offers).filter(([, o]) => o.from === p || o.to === p).map(([id]) => ['offers/' + id, null])) }, `${name(p)} ist gebannt.`);
+  },
   tour,
   mattspielen() { probe({ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', letzter: null, still: true, zuege: [] }); probe({ fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', letzter: ['h5', 'f7'], schach: 'bk', ende: true, matt: 'Weiß gewinnt', zuege: [] }); },
   vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
@@ -875,7 +880,8 @@ async function neueVersion() {
 }
 document.addEventListener('visibilitychange', neueVersion); setInterval(neueVersion, 18e5);
 const STUFE = { 1: 'Bronze', 2: 'Silber', 3: 'Gold' };
-const medaille = (k, zu) => { const [, , st, f, geheim] = Eh.ERFOLGE[k]; return `<span class="medaille s${st}${zu ? ' fehlt' : ''}">${zu && geheim ? '<b>?</b>' : figur('w', f)}</span>`; };
+const verdeckt = geheim => geheim && S.admin !== ich; // der Verwalter kennt auch die geheimen Erfolge
+const medaille = (k, zu) => { const [, , st, f, geheim] = Eh.ERFOLGE[k]; return `<span class="medaille s${st}${zu ? ' fehlt' : ''}">${zu && verdeckt(geheim) ? '<b>?</b>' : figur('w', f)}</span>`; };
 const meinStand = (p = ich) => Eh.erfolgsstand(p, W, S.players[p]?.bot, L, store.now(), (titel()[p] || []).map(t => t.art), Ta.goldZahl(S.players[p]?.taler, gaben().waren[p]));
 function konfetti(stufe) {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -1141,7 +1147,7 @@ let erfAlle = false; akt.erfalle = () => { erfAlle = !erfAlle; render(); };
 function erfolgTeil(p, hat, stand) {
   const alle = Object.entries(Eh.ERFOLGE), nah = k => stand[k] ? stand[k][0] / stand[k][1] : 0, da = alle.filter(([k]) => hat.has(k)).sort(([, a], [, b]) => b[2] - a[2]);
   const offen_ = p === ich ? alle.filter(([k]) => !hat.has(k)).sort(([a, x], [b, y]) => !!x[4] - !!y[4] || nah(b) - nah(a) || x[2] - y[2]) : [], zeig = erfAlle ? offen_ : offen_.slice(0, 6);
-  const karte = ([k, [n, wie, st, , geheim]]) => { const zu = !hat.has(k), v = zu && stand[k]; return `<li class="${zu ? '' : 'hat s' + st}">${medaille(k, zu)}<div><b>${zu && geheim ? 'Geheim' : n}</b><small>${zu && geheim ? 'Findest du nur beim Spielen heraus' : wie}</small>${v ? `<span class="balken"><i style="width:${v[0] / v[1] * 100}%"></i></span><small>${v[0]} von ${v[1]}${k[0] === 'e' ? ' Elo-Punkten' : ''}</small>` : ''}</div></li>`; };
+  const karte = ([k, [n, wie, st, , geheim]]) => { const zu = !hat.has(k), v = zu && stand[k]; return `<li class="${zu ? '' : 'hat s' + st}">${medaille(k, zu)}<div><b>${zu && verdeckt(geheim) ? 'Geheim' : n}</b><small>${zu && verdeckt(geheim) ? 'Findest du nur beim Spielen heraus' : wie}${zu && geheim && !verdeckt(geheim) ? '. Für alle anderen geheim' : ''}</small>${v ? `<span class="balken"><i style="width:${v[0] / v[1] * 100}%"></i></span><small>${v[0]} von ${v[1]}${k[0] === 'e' ? ' Elo-Punkten' : ''}</small>` : ''}</div></li>`; };
   return `<h2>Erfolge <small>${hat.size} von ${alle.length}</small></h2><p class="stufen">${[3, 2, 1].map(st => `<span class="s${st}"><i></i>${da.filter(([, x]) => x[2] === st).length} ${STUFE[st]}</span>`).join('')}</p>
     ${da.length ? `<ul class="erfolge">${da.map(karte).join('')}</ul>` : p === ich ? '' : '<p class="leer">Noch keine.</p>'}
     ${zeig.length ? `<h3>${erfAlle ? 'Noch offen' : 'Als Nächstes'}</h3><ul class="erfolge">${zeig.map(karte).join('')}</ul>` : ''}${offen_.length > 6 ? `<button class="b breit" data-a="erfalle">${erfAlle ? 'Weniger zeigen' : `Alle ${offen_.length} offenen zeigen`}</button>` : ''}`;
@@ -1161,7 +1167,7 @@ function vSpieler(p) {
     ${beuteTeil(p)}
     ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">${chef ? `Nur du siehst das, weil du die App eingerichtet hast.${vertritt(p) ? ` ${nm(p)} ist dein Stellvertreter.` : ''}` : verw ? 'Du siehst das als Stellvertreter.' : `${nm(p)} ist Verwalter. Name und PIN kannst du hier nicht ändern.`}</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Taler und Titel vergeben</button>${verw ? `<button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>` : ''}${p === ich || !verw ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${chef && p !== ich ? `<button class="b" data-a="vertreter" data-v="${esc(p)}">${vertritt(p) ? 'Nicht mehr Stellvertreter' : 'Zum Stellvertreter machen'}</button>` : ''}${chef && p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${chef && p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">${chef ? `Nur du siehst das, weil du die App eingerichtet hast.${vertritt(p) ? ` ${nm(p)} ist dein Stellvertreter.` : ''}${p === ich ? '' : ` Guthaben: ${taler(guthaben(p))}`}` : verw ? 'Du siehst das als Stellvertreter.' : `${nm(p)} ist Verwalter. Name und PIN kannst du hier nicht ändern.`}</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Taler und Titel vergeben</button>${verw ? `<button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>` : ''}${p === ich || !verw ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="bann" data-v="${esc(p)}">${S.players[p].off === 'bann' ? 'Bann aufheben' : S.players[p].off ? 'Wieder anzeigen' : 'Bannen'}</button>`}${chef && p !== ich ? `<button class="b" data-a="vertreter" data-v="${esc(p)}">${vertritt(p) ? 'Nicht mehr Stellvertreter' : 'Zum Stellvertreter machen'}</button>` : ''}${chef && p === ich ? `<a class="b" href="#konten">Taler von allen</a><button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${chef && p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -1346,6 +1352,12 @@ function vIdeen() {
     <h2>${admin ? 'Alle Meldungen' : 'Deine Meldungen'}</h2>${admin && Me.offen(l).length ? '<p><button class="b" data-a="meldkopie">Offene als Text kopieren</button></p>' : ''}${l.length ? `<ul class="liste">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : `<p class="leer">${admin ? 'Noch hat niemand etwas gemeldet.' : 'Du hast noch nichts gemeldet.'}</p>`}</main>`;
 }
 // Jede Buchung einzeln, neueste zuerst
+// Nur für den Verwalter: wer wie viele Taler hat
+function vKonten() {
+  const l = aktive().map(p => [p, guthaben(p)]).sort(([a, x], [b, y]) => y - x || name(a).localeCompare(name(b), 'de'));
+  return `<main><p><a href="#spieler-${esc(ich)}">Zurück zum Profil</a></p><h1>Taler von allen</h1><p>Zusammen ${taler(l.reduce((a, [, n]) => a + n, 0))} bei ${l.length} ${l.length === 1 ? 'Person' : 'Leuten'}. Eingesetzte Taler aus laufenden Wetten und Kopfgeldern sind schon abgezogen.</p>
+    <ul class="liste konten">${l.map(([p, n]) => `<li><div><a href="#spieler-${esc(p)}"><b>${nm(p)}</b></a></div>${taler(n)}</li>`).join('')}</ul><p class="klein">Diese Übersicht siehst nur du.</p></main>`;
+}
 function vAuszug() {
   const l = auszug(ich, { ...kontoDaten(), bot: S.players[ich]?.bot, titel: titel()[ich] || [] }), geg = x => nm(x.wer), ERG = { sieg: 'Sieg', remis: 'Remis', nieder: 'Niederlage' };
   const text = { partie: x => `${ERG[x.erg]} gegen ${geg(x)}`, trost: x => `Trostpäckchen, Niederlage gegen ${geg(x)}`, spass: x => `Spaßpartie gegen ${geg(x)}`, thron: () => 'Thron erobert', throntage: x => `${x.tage} ${x.tage === 1 ? 'Tag' : 'Tage'} auf dem Thron`, erfolg: x => `Erfolg „${x.was}“`, pokal: x => `Pokal: ${esc(x.was)}`, verwalter: x => `Geschenk vom Verwalter${x.grund ? `: ${esc(x.grund)}` : ''}`, schenkt: x => `Geschenk an ${geg(x)}${x.ware ? `: ${wareName(x.ware)}` : ''}`, bekommt: x => `Geschenk von ${geg(x)}${x.grund ? `: ${esc(x.grund)}` : ''}`, name: () => 'Name geändert', kauf: x => `Gekauft: ${wareName(x.ware)}`, zurueck: x => `Zurückgegeben: ${wareName(x.ware)}`, kopf: x => `Kopfgeld auf ${geg(x)} ausgesetzt`, kopfweg: x => `Kopfgeld auf ${geg(x)} nicht geholt, zurück`, kopfgeld: x => `Kopfgeld auf ${geg(x)} kassiert`, wette: x => `Wette auf ${geg(x)}${{ offen: ', läuft noch', verloren: ', verloren' }[x.stand] || ''}`, wetteaus: x => x.stand === 'gewonnen' ? `Wette auf ${geg(x)} gewonnen` : `Wette auf ${geg(x)}, Einsatz zurück`, pass: () => 'Belohnung aus dem Dienstpass', goldspur: () => 'Goldspur im Dienstpass' };
@@ -1383,8 +1395,10 @@ let probe, probeUhr;
 const PROBE = [{ fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 5', letzter: ['g8', 'f6'], zuege: [] }, { fen: 'r1bqk2r/pppp1Bpp/2n2n2/2b1p3/4P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 5', letzter: ['c4', 'f7'], schach: 'bk', zuege: [] }];
 function probeZug() { clearTimeout(probeUhr); probeUhr = setTimeout(() => { if ($('#probe') && Fx.stufe() !== 'aus') probe(PROBE[1]); }, 700); }
 
+const gebannt = () => S.players[ich]?.off === 'bann';
 function render() {
   if (!ich) return;
+  if (gebannt()) { offen = null; ansicht = ''; if (dlg.open) dlg.close(); app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Du bist gebannt</h1><p>Du kannst gerade nicht mitspielen. Wende dich an den Verwalter, wenn das ein Versehen ist.</p><button class="b breit" data-a="abmelden">Abmelden</button></div></div>`; return; }
   const h = decodeURIComponent(location.hash.slice(1)) || 'spielen', m = h.match(/^(spiel|spieler)-(.+)$/);
   const neu = h !== ansicht; ansicht = h;
   if (neu) { ply = null; drehung = false; mehr = 40; }
@@ -1397,7 +1411,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
@@ -1480,7 +1494,7 @@ function start(pid) {
       kontoC = gabenC = null; passC = {};
       if (k === 'games') { roh = S.games; spieleNeu(); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); pushHinweis(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); pushHinweis(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }

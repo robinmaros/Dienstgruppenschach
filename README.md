@@ -29,7 +29,7 @@ bestätigten Partien berechnet (`public/js/elo.js`). Wird eine Partie gelöscht,
 
 ## Verwalter
 
-Die erste Person, die sich anmeldet, wird Verwalter. Auf den Profilseiten kann sie PINs zurücksetzen und Spieler ausblenden,
+Die erste Person, die sich anmeldet, wird Verwalter. Auf den Profilseiten kann sie PINs zurücksetzen und Spieler bannen,
 in den Partien Ergebnisse löschen oder bestätigen, Turniere anlegen und auf dem eigenen Profil eine Sicherung herunterladen.
 Die Sicherung enthält Spieler und Partien, aber keine PINs, keinen Gruppencode und keine Push-Zugänge. Zurückspielen geht in der
 Firebase-Konsole: die Abschnitte `players` und `games` der Datei jeweils beim gleichnamigen Knoten importieren.

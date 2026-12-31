@@ -43,7 +43,8 @@ export async function firebaseStore(config) {
     },
     async wer() {
       const s = await get('sessions/' + uid);
-      if (!s || !await get('players/' + s.pid)) return null;
+      const p = s && await get('players/' + s.pid); if (!p) return null;
+      if (p.off === 'bann') return s.pid; // darf nichts schreiben, die App zeigt den Hinweis
       try { await update({ ['players/' + s.pid + '/gesehen']: FB.serverTimestamp() }); return s.pid; } catch { return null; } // PIN wurde zurückgesetzt
     },
     abmelden: pid => update({ [`presence/${pid}/${uid}`]: null, ['sessions/' + uid]: null }),
