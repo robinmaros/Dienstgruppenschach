@@ -25,7 +25,7 @@ test('Zauberschach: Statuen erwachen durch Partien, nicht durch Taler', () => {
   const g = (o = {}) => ({ kind: 'online', status: 'done', w: 'a', b: 'b', moves: 'e2e4 d7d5 e4d5 d8d5 b1c3 d5e5', n: 6, res: '1-0', why: 'aufgabe', end: 5, ...o }), stand = l => Object.fromEntries(pruefungen('a', berechne(Object.fromEntries(l.map((x, i) => ['g' + i, x])))).map(x => [x.f, x.n]));
   assert.deepEqual(stand([]), { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 }); assert.equal(stand([g()]).p, 1); assert.equal(stand([g({ kind: 'bot', b: '~4' })]).p, 0);
   assert.equal(stand([g({ moves: 'f2f3 e7e5 g2g4 d8h4', n: 4, w: 'b', b: 'a', res: '0-1', why: 'matt' })]).k, 1);
-  const viele = pruefungen('a', berechne(Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['g' + i, g({ end: i + 1 })])))).find(x => x.f === 'p'); assert.ok(viele.wach); assert.equal(viele.n, PRUEFUNGEN.p);
+  const viele = pruefungen('a', berechne(Object.fromEntries(Array.from({ length: 80 }, (_, i) => ['g' + i, g({ end: i + 1 })])))).find(x => x.f === 'p'); assert.ok(viele.wach); assert.equal(viele.n, PRUEFUNGEN.p);
 });
 test('Zauberschach: kostet Taler, gehört einem danach, steht im Kontoauszug', () => {
   const W = berechne({}), t = { kauf: { 'spezial-steinschach': 5 } }, k = konto('a', { players: { a: { name: 'A', taler: t } }, games: {}, W, L: { thron: [], tage: {} }, hat: new Set(), pokale: 0, jetzt: 10 });

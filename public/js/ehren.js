@@ -153,7 +153,7 @@ export function beute(p, W) {
   return r;
 }
 // Zauberschach freispielen: Jede Statue erwacht, wenn man mit ihrer Figur oft genug geschlagen hat, der König durch Mattsiege
-export const PRUEFUNGEN = { p: 15, n: 10, b: 10, r: 8, q: 10, k: 3 };
+export const PRUEFUNGEN = { p: 50, n: 30, b: 30, r: 25, q: 30, k: 10 };
 export function pruefungen(p, W) { const x = beute(p, W); return Object.entries(PRUEFUNGEN).map(([f, soll]) => { const n = Math.min(soll, (f === 'k' ? x.matt : x.mit[f]) || 0); return { f, n, soll, wach: n >= soll }; }); }
 // { hat: Set, stand: { Kürzel: [erreicht, nötig] } }; titelArten: 'monat' und 'turnier', falls gewonnen
 export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelArten = [], gold = 0) {
