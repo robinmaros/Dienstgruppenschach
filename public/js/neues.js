@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [55, '2026-12-31T19:48Z', 'Aufgaben', ['Ab dem 1. Januar gibt es jeden Tag eine kleine Aufgabe. Wer sie an 5 Tagen der Woche schafft, bekommt einen Bonus.', 'Dazu kommt jede Woche eine Herausforderung passend zu deiner Stärke. Je weiter oben du stehst, desto schwerer wird es und desto mehr Taler gibt es.', 'Eigene Aufgaben gibt es auch rund um den Thron. Alles steht auf der Startseite unter „Aufgabe des Tages“.']],
   [54, '2026-12-31T18:34Z', 'Zuletzt online: du entscheidest', ['Die anderen sehen deine Zeit nur, wenn du es einschaltest. Die App fragt dich einmal, ändern kannst du es jederzeit in deinem Profil.']],
   [53, '2026-12-31T18:27Z', 'Zuletzt online', ['Bei den Mitspielern und auf jedem Profil steht jetzt, wann jemand zuletzt in der App war.']],
   [52, '2026-12-31T17:52Z', 'Zauberschach', ['Neu im Laden: ein Brett in 3D mit Statuen aus Stein, die sich gegenseitig zerschlagen. Die Vorschau kann jeder ansehen.', 'Kaufen kannst du es erst, wenn alle sechs Statuen wach sind. Dafür musst du mit jeder Figur oft genug schlagen. Deine bisherigen Partien zählen mit.', 'Einer kauft, beide spielen: Besitzt es dein Gegner, kannst du es in eurer Partie unter dem Brett einschalten.']],

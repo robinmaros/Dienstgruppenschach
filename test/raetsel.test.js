@@ -25,17 +25,18 @@ test('falscher Zug: die Antwort verhindert das Matt', () => {
   assert.ok(n > 3);
 });
 
-const T = Date.parse('2026-12-29T12:00Z'), D = 864e5, tage = (von, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [tagVon(T + (von + i) * D), T + (von + i) * D]));
+// Zeitraum vor dem Start der Aufgaben, sonst kämen deren Taler dazu
+const T = Date.parse('2026-11-29T12:00Z'), D = 864e5, tage = (von, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [tagVon(T + (von + i) * D), T + (von + i) * D]));
 const rechne = taler => { const c = { players: { a: { name: 'A', taler } }, games: {}, W: { liste: [], spass: [], stats: {} }, L: { thron: [] }, hat: new Set(), pokale: 0, jetzt: T + 40 * D, admin: 'a' }; return [konto('a', c), auszug('a', c)]; };
 test('Rätsel: 5 Taler, jeder siebte Tag in Folge 15 extra', () => {
   assert.equal(rechne({ raetsel: tage(0, 6) })[0].stand, 30); assert.equal(rechne({ raetsel: tage(0, 14) })[0].stand, 14 * 5 + 30);
   assert.equal(rechne({ raetsel: { ...tage(0, 6), ...tage(7, 6) } })[0].stand, 60);
-  assert.equal(rechne({ raetsel: { '2026-12-30': T, quatsch: T, '2026-12-29': 'x' } })[0].stand, 0);
+  assert.equal(rechne({ raetsel: { '2026-11-30': T, quatsch: T, '2026-11-29': 'x' } })[0].stand, 0);
   const t = { raetsel: tage(0, 3) }; assert.equal(serie(t, T + 2 * D), 3); assert.equal(serie(t, T + 3 * D), 3); assert.equal(serie(t, T + 4 * D), 0); assert.equal(serie(undefined, T), 0);
   assert.equal(raetselTage(t).length, 3);
 });
 test('Bot des Tages: je nach Stärke, einmal am Tag, der Auszug stimmt', () => {
-  const t = { bot: { '2026-12-29': { s: 3, ts: T }, '2026-12-30': { s: 9, ts: T + D }, '2026-12-31': { s: 4, ts: T } }, raetsel: tage(0, 7) };
+  const t = { bot: { '2026-11-29': { s: 3, ts: T }, '2026-11-30': { s: 9, ts: T + D }, '2026-12-01': { s: 4, ts: T } }, raetsel: tage(0, 7) };
   assert.deepEqual(botTage(t).map(x => x.n), [LOHN.bot[3]]); assert.equal(botRest(t, 4, T), 4); assert.equal(botRest(t, 1, T), 0); assert.equal(botRest(t, 1, T + D), 3); assert.equal(botRest(undefined, 4, T), 10);
   const [k, a] = rechne(t); assert.equal(k.stand, 6 + 35 + 15); assert.equal(a[0].stand, k.stand); assert.equal(a.reduce((s, x) => s + x.n, 0), k.stand);
 });

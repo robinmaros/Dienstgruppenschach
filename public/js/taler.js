@@ -2,6 +2,7 @@
 // Gespeichert wird nur, was jemand gekauft, angelegt, ausgesetzt oder gewettet hat, jeweils unter players/<eigene pid>/taler.
 import { ERFOLGE } from './ehren.js';
 import { erwartung } from './elo.js';
+import { stand as aufgabenStand } from './aufgaben.js';
 import { NAME_PREIS, namenKosten, namenZahlungen } from './namen.js';
 
 export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 }, raetsel: 5, serie: 15, bot: { 1: 3, 2: 3, 3: 6, 4: 10 } };
@@ -180,7 +181,7 @@ export const botRest = (t, stufe, jetzt) => Math.max(0, LOHN.bot[stufe] - (botTa
 // hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
 // posten: einzelne Buchungen für den Kontoauszug (Erfolge, Pokale und Dienstpass ergänzt konto.js), ohne: Partien über der Tagesgrenze
 export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass }) {
-  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, raetsel: 0, bot: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set(), posten = [], ohne = {}, buche = (art, ts, n, x) => posten.push({ art, ts, n, ...x });
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, raetsel: 0, bot: 0, aufgaben: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set(), posten = [], ohne = {}, buche = (art, ts, n, x) => posten.push({ art, ts, n, ...x });
   const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
   for (const [id, g] of W.liste) if (mit(g)) {
     const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;
@@ -198,6 +199,7 @@ export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass
   let aus = pass?.aus || 0; const t = players[p]?.taler;
   for (const x of raetselTage(t)) { const n = LOHN.raetsel + (x.voll ? LOHN.serie : 0); ein.raetsel += n; buche('raetsel', x.ts, n, { voll: x.voll }); }
   for (const x of botTage(t)) { ein.bot += x.n; buche('bot', x.ts, x.n, { stufe: x.s }); }
+  for (const x of aufgabenStand(p, { W, L, t, jetzt }).posten) { ein.aufgaben += x.n; buche('aufgabe', x.ts, x.n, { was: x.was, k: x.k, id: x.id }); if (x.id) partie[x.id] = (partie[x.id] || 0) + x.n; }
   for (const x of geschenke(players, admin)) if (x.an === p) buche('verwalter', x.ts, x.n, { grund: x.grund });
   for (const x of gaben(players)) { if (x.von === p) { aus += x.n; buche('schenkt', x.ts, -x.n, { wer: x.an, ware: x.ware }); } if (x.an === p && !x.ware) { ein.geschenke += x.n; buche('bekommt', x.ts, x.n, { wer: x.von, grund: x.grund }); } }
   aus += namenKosten(t); for (const ts of namenZahlungen(t)) buche('name', ts, -NAME_PREIS);
