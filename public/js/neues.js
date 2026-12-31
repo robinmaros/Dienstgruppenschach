@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [36, '2026-12-31T00:30Z', 'Benachrichtigungen einrichten', ['!In deinem Profil unter „Verwaltung“ kannst du die Benachrichtigungen jetzt ohne GitHub einrichten.']],
   [35, '2026-12-30T23:45Z', 'Ideen vorschlagen und Fehler melden', ['Unten auf der Startseite und in deinem Profil kannst du jetzt Ideen vorschlagen und Fehler melden.', 'Dort siehst du auch, was daraus wird.', '!Neue Meldungen stehen bei dir auf der Startseite. Du kannst antworten und alles Offene als Text kopieren.']],
   [34, '2026-12-30T23:29Z', 'Analyse ohne Hin- und Herscrollen', ['In der Analyse bleibt das Brett stehen, Knöpfe, Fehler und Erklärung sind direkt darunter.', 'Der Chat einer Partie steht jetzt ganz unten.']],
   [33, '2026-12-30T23:00Z', 'Kontoauszug und mehr Taler', ['Pro Tag zählen jetzt 5 statt 3 Partien gegen dieselbe Person für Taler. Das gilt auch rückwirkend.', 'Im Laden zeigt der Kontoauszug jede Einnahme und Ausgabe mit dem Stand danach.', 'Bringt eine Partie keine Taler, steht jetzt dabei, warum.']],
@@ -34,4 +35,4 @@ export const NEUES = [
 export const VERSION = NEUES[0][0];
 // Alles nach Version `ab`, das nach dem Beitritt erschienen ist
 export const neuSeit = (ab, seit = 0, admin = false) => NEUES.filter(([v, t]) => v > ab && Date.parse(t) > seit)
-  .map(([v, t, titel, p]) => ({ v, ts: Date.parse(t), titel, punkte: p.filter(x => admin || x[0] !== '!').map(x => x.replace(/^!/, '')) }));
+  .map(([v, t, titel, p]) => ({ v, ts: Date.parse(t), titel, punkte: p.filter(x => admin || x[0] !== '!').map(x => x.replace(/^!/, '')) })).filter(x => x.punkte.length); // was nur den Verwalter betrifft, sehen die anderen gar nicht

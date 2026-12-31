@@ -137,7 +137,7 @@ async function teile(text, hash = '') {
 }
 
 // ---------- Benachrichtigungen ----------
-const PUSH_EINRICHTEN = false; // vorerst ausgeblendet; true zeigt dem Verwalter den Knopf zum Einrichten
+const PUSH_EINRICHTEN = true; // zeigt dem Verwalter den Knopf zum Einrichten
 // Zugangsdaten zum Weiterleiter liegen beim Verwalter, jedes Gerät meldet sich beim eigenen Spieler an
 const dienst = () => S.players[S.admin]?.push;
 const geraetId = () => { let g = merke.get('geraet'); if (!g) merke.set('geraet', g = neueId()); return g; };
@@ -412,15 +412,22 @@ const akt = {
   pushsetup() {
     const da = dienst();
     zeigeDlg(`<form><h2>Benachrichtigungen einrichten</h2><p>Dafür braucht die App einen kleinen Weiterleiter. Er läuft kostenlos in deinem eigenen Cloudflare-Konto und kann die Nachrichten nicht lesen. Das machst du nur einmal.</p>
-      <ol class="schritte"><li>Tippe auf den Knopf, leg ein Cloudflare-Konto an oder melde dich an und verbinde GitHub. Dort entsteht dabei ein kleines neues Projekt „schach-push“.<a class="b voll breit" target="_blank" rel="noopener" href="https://deploy.workers.cloudflare.com/?url=https://github.com/robinmaros/Dienstgruppenschach/tree/main/push-dienst">Weiterleiter anlegen</a></li>
-      <li>Ändere dort nichts und bestätige unten. Nach etwa einer Minute zeigt Cloudflare eine Adresse, die auf <b>workers.dev</b> endet.</li><li>Kopiere sie hier hinein:</li></ol>
+      <ol class="schritte"><li>Öffne Cloudflare und melde dich an.<a class="b breit" target="_blank" rel="noopener" href="https://dash.cloudflare.com/?to=/:account/workers-and-pages">Cloudflare öffnen</a></li>
+      <li>Tippe auf <b>Create application</b>, dann auf <b>Start with Hello World!</b> Trag als Namen <b>schach-push</b> ein und tippe auf <b>Deploy</b>. GitHub brauchst du nicht.</li>
+      <li>Kopiere hier den Code.<button type="button" class="b breit" id="pcode">Code kopieren</button></li>
+      <li>Tippe bei Cloudflare auf <b>Edit code</b> (<b>&lt;/&gt;</b>). Lösche dort alles, füge den kopierten Code ein und tippe auf <b>Deploy</b>.</li>
+      <li>Kopiere die Adresse, die auf <b>workers.dev</b> endet, und füge sie hier ein.</li></ol>
       <label class="feld">Adresse<input id="purl" required autocomplete="off" autocapitalize="off" inputmode="url" placeholder="schach-push.….workers.dev" value="${esc(da?.url || '')}"></label><p class="fehler" role="alert"></p><button class="b voll breit">Prüfen und speichern</button>${da ? '<button type="button" class="b breit" id="pweg">Für alle abschalten</button>' : ''}</form>`);
+    const code = fetch('weiterleiter.txt').then(x => { if (!x.ok) throw 0; return x.text(); }); code.catch(() => {});
+    $('#pcode').onclick = async e => { const k = e.target; try { await navigator.clipboard.writeText(await code); k.textContent = 'Kopiert ✓'; } catch { k.textContent = 'Kopieren hat nicht geklappt'; } };
     if (da) $('#pweg').onclick = () => { dlg.close(); tu({ [`players/${ich}/push`]: null }, 'Für alle abgeschaltet.'); };
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const f = dlg.querySelector('.fehler'); let url;
       f.textContent = 'Prüfe …';
-      try { const u = new URL($('#purl').value.trim().replace(/^(?!https?:)/, 'https://')); if (u.protocol !== 'https:') throw 0; url = u.origin + '/'; await Pu.pruefeDienst(url); }
-      catch { f.textContent = 'Unter dieser Adresse antwortet der Weiterleiter nicht. Direkt nach dem Anlegen dauert es manchmal eine Minute.'; return; }
+      try { const u = new URL($('#purl').value.trim().replace(/^(?!https?:)/, 'https://')); if (u.protocol !== 'https:') throw 0; url = u.origin + '/'; } catch { f.textContent = 'Das ist keine gültige Adresse.'; return; }
+      if (/^dash\.|(^|\.)cloudflare\.com$/.test(new URL(url).hostname)) { f.textContent = 'Das ist die Verwaltungsseite von Cloudflare. Gesucht ist die Adresse, die auf workers.dev endet.'; return; }
+      const wie = await Pu.pruefeDienst(url);
+      if (wie !== 'ok') { f.textContent = wie === 'anders' ? 'Die Adresse stimmt, aber dort läuft noch nicht der richtige Code. Mach Schritt 3 und 4 noch einmal und tippe am Ende auf Deploy.' : 'Unter dieser Adresse antwortet nichts. Prüfe, ob sie vollständig ist. Direkt nach dem Anlegen dauert es manchmal eine Minute.'; return; }
       // Die Schlüssel bleiben beim Wechsel der Adresse gleich, sonst müssten sich alle neu anmelden
       if (await tu({ [`players/${ich}/push`]: { ...(da ? { pub: da.pub, priv: da.priv } : await Pu.neueSchluessel()), url } })) { dlg.close(); toast('Eingerichtet. Jetzt auch auf diesem Gerät einschalten?', 'Einschalten', akt.pushan); }
     };

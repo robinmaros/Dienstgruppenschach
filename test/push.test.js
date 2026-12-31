@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { verschluessle, vonB64, b64, neueSchluessel, sende } from '../public/js/push.js';
+import { readFileSync } from 'node:fs';
 import dienst from '../push-dienst/src/index.js';
 
 test('Verschlüsselung entspricht dem Beispiel aus RFC 8291', async () => {
@@ -25,4 +26,9 @@ test('App und Weiterleiter zusammen, fremde Ziele und fremde Seiten werden abgew
   const pub = await crypto.subtle.importKey('raw', vonB64(k.pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
   assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, vonB64(sig), new TextEncoder().encode(kopf + '.' + rest)));
   assert.equal((await dienst.fetch(new Request('https://dienst.example/', { method: 'POST', headers: { Origin: 'https://fremd.example' }, body: '[]' }), env)).status, 403);
+});
+test('Der Code zum Kopieren ist der Weiterleiter und läuft ohne eingestellte Variable', async () => {
+  const lies = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(lies('../public/weiterleiter.txt'), lies('../push-dienst/src/index.js'));
+  const r = await dienst.fetch(new Request('https://dienst.example/')); assert.equal((await r.json()).dienst, 'schach-push'); assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://robinmaros.github.io');
+  const von = Origin => dienst.fetch(new Request('https://dienst.example/', { method: 'POST', headers: { Origin }, body: '[]' }), {}); assert.equal((await von('https://robinmaros.github.io')).status, 200); assert.equal((await von('https://fremd.example')).status, 403);
 });

@@ -43,9 +43,10 @@ export async function sende(dienst, geraete, nachricht, absender = location.orig
   }
   return erg;
 }
+// Ergebnis: 'ok', 'anders' (dort antwortet etwas, aber nicht der Weiterleiter) oder 'nichts'
 export async function pruefeDienst(url) {
-  const r = await fetch(url), j = await r.json();
-  if (j?.dienst !== 'schach-push') throw new Error('Das ist nicht der Weiterleiter.');
+  try { if ((await (await fetch(url, { cache: 'no-store' })).json())?.dienst === 'schach-push') return 'ok'; return 'anders'; } catch { /* der Beispielcode von Cloudflare erlaubt kein Mitlesen, dann nur schauen, ob überhaupt etwas da ist */ }
+  try { await fetch(url, { mode: 'no-cors', cache: 'no-store' }); return 'anders'; } catch { return 'nichts'; }
 }
 
 // ---------- Dieses Gerät ----------
