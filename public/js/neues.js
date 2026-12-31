@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [41, '2026-12-31T03:07Z', 'Titel vergeben', ['!Beim Vergeben stehen nur noch Titel zur Auswahl, die die Person noch nicht hat.']],
   [40, '2026-12-31T03:03Z', 'Stellvertreter', ['!Du kannst jemanden zum Stellvertreter machen: Profil der Person öffnen, ganz unten unter „Verwaltung“.']],
   [39, '2026-12-31T02:49Z', 'Echter Nebel und freie Einsätze', ['Beim Nebelschach zieht jetzt richtiger Nebel übers Brett.', 'Bei Wetten, Kopfgeld und Geschenken wählst du den Betrag auf den Taler genau, ab 1.', 'Für gemeldete Fehler und gute Ideen kann es eine Belohnung geben, auch als Titel.', '!Im Profil unter „Verwaltung“ vergibst du Taler und Titel an mehrere Leute auf einmal. Belohnungen für Meldungen gibst du direkt beim Antworten.']],
   [38, '2026-12-31T02:30Z', 'Chat repariert', ['Der Pfeil zum Senden im Chat funktioniert jetzt auch beim Antippen.']],

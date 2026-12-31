@@ -573,9 +573,12 @@ const akt = {
   schenken(p) {
     const leute = aktive().filter(q => q !== ich || S.admin === ich).sort((a, b) => name(a).localeCompare(name(b), 'de'));
     zeigeDlg(`<form class="verl"><h2>Taler und Titel vergeben</h2><fieldset><legend>An wen?</legend><button type="button" class="b" id="alle">Alle auswählen</button><div class="leutew">${leute.map(q => `<label><input type="checkbox" name="p" value="${esc(q)}"${q === p ? ' checked' : ''}><span>${nm(q)}</span></label>`).join('')}</div></fieldset>
-      <label class="feld">Titel<select name="ware"><option value="">Kein Titel</option>${[...Ta.NUR_ADMIN].map(w => `<option value="${w}">${Ta.TITEL[wareTeil(w)[1]][0]}</option>`).join('')}</select></label>
+      <label class="feld">Titel<select name="ware"></select></label>
       <label class="feld">Taler für jeden<input name="n" type="number" inputmode="numeric" min="0" max="${Ta.GESCHENK_MAX}" step="1" value="50"></label><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Danke fürs Testen"></label><p class="klein">Jeder bekommt beim nächsten Öffnen ein Fenster dazu. Alle sehen es mit Grund im Laden unter „Vom Verwalter“. Taler höchstens ${Ta.GESCHENK_MAX} auf einmal.</p><p class="fehler" role="alert"></p><button class="b voll breit">Vergeben</button></form>`);
-    const fo = dlg.querySelector('form'), hk = [...fo.querySelectorAll('[name=p]')]; $('#alle').onclick = e => { const an_ = hk.some(x => !x.checked); hk.forEach(x => { x.checked = an_; }); e.target.textContent = an_ ? 'Keinen auswählen' : 'Alle auswählen'; };
+    const fo = dlg.querySelector('form'), hk = [...fo.querySelectorAll('[name=p]')]; $('#alle').onclick = e => { const an_ = hk.some(x => !x.checked); hk.forEach(x => { x.checked = an_; }); e.target.textContent = an_ ? 'Keinen auswählen' : 'Alle auswählen'; titelListe(); };
+    // Nur Titel, die noch mindestens einer der Ausgewählten nicht hat
+    const titelListe = () => { const w = fo.ware.value, wer = hk.filter(x => x.checked).map(x => x.value), l = [...Ta.NUR_ADMIN].filter(t => !wer.length || wer.some(q => !verliehen(q).includes(t))); fo.ware.innerHTML = `<option value="">${l.length ? 'Kein Titel' : 'Hat schon alle Titel'}</option>${l.map(t => `<option value="${t}">${Ta.TITEL[wareTeil(t)[1]][0]}</option>`).join('')}`; fo.ware.value = l.includes(w) ? w : ''; };
+    hk.forEach(x => { x.onchange = titelListe; }); titelListe();
     fo.onsubmit = async e => {
       e.preventDefault(); const d = new FormData(fo), an_ = d.getAll('p'), n = Math.floor(+d.get('n')) || 0, w = d.get('ware'), grund = d.get('g').trim(), f = fo.querySelector('.fehler'); if (!grund) return;
       if (!an_.length) return void (f.textContent = 'Wähle mindestens eine Person aus.'); if (!w && !n) return void (f.textContent = 'Wähle einen Titel oder Taler aus.');
