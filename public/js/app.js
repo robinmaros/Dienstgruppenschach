@@ -536,6 +536,15 @@ const akt = {
       $('#gkop').onclick = async () => { try { await navigator.clipboard.writeText(h); $('#gkop').textContent = 'Kopiert ✓'; } catch { $('#gkop').outerHTML = `<input readonly value="${h}">`; } };
     };
   },
+  // Zauberschach
+  drei() { merke.set('drei', merke.get('drei') === 'aus' ? 'an' : 'aus'); if ($('#spiel')) spielBild(); else zauberBild(); },
+  drei3blick(a) { drei?.setz?.blick(a); for (const b of document.querySelectorAll('.dreileiste [data-v]')) b.setAttribute('aria-pressed', b.dataset.v === a); },
+  zauberschau() { zauberSchau(); },
+  async zauberkauf() {
+    const preis = Ta.SPEZIAL.steinschach[1]; if (dreiHat() || preis > konto().stand || !Eh.pruefungen(ich, W).every(x => x.wach)) return;
+    if (!await frage(`Zauberschach für ${preis} Taler kaufen?`, 'Kaufen')) return; if (dreiHat() || preis > konto().stand) return;
+    if (await tu({ [`players/${ich}/taler/kauf/spezial-steinschach`]: store.TS })) { merke.set('drei', 'an'); ton(659, 784, 988, 1319); navigator.vibrate?.([60, 40, 120]); geldFenster('<h2>Das Zauberschach gehört dir!</h2><p>Deine nächste Partie spielst du auf dem Steinbrett. Umschalten kannst du in jeder Partie unter dem Brett.</p>', 'Zu den Partien', 'spielen', '<img class="zfenster" src="bilder/zauberschach.webp" alt="">'); }
+  },
   // Taler
   regal(k) { regal = k; render(); },
   ware(w) {
@@ -788,7 +797,7 @@ function zeigeZuruf(p, e, dauer = 2600) {
 function zeigeReakt(p, e) {
   const art = Ta.emojiArt(e); if (art) { zeigeZuruf(p, e); return akt.abspielen(e); }
   const g = hole(offen), leiste = g && (p === g[(g.b === ich) !== drehung ? 'b' : 'w'] ? $('#unten') : $('#oben')); if (!leiste) return;
-  const x = document.createElement('div'), r = leiste.getBoundingClientRect(), b = $('#brett').getBoundingClientRect(), hoch = leiste.id === 'unten' ? -1 : 1;
+  const x = document.createElement('div'), r = leiste.getBoundingClientRect(), b = brettEl().getBoundingClientRect(), hoch = leiste.id === 'unten' ? -1 : 1;
   x.className = 'reaktion'; x.textContent = e; x.setAttribute('role', 'status'); x.setAttribute('aria-label', `${name(p)}: ${e}`);
   x.style.left = `${b.x + b.width / 2}px`; x.style.top = `${r.y + r.height / 2}px`; document.body.append(x);
   const ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches, m = 'translate(-50%,-50%) ';
@@ -906,7 +915,7 @@ const feiern = []; let feierUhr = 0;
 function feiere(zeig, warte = 0) { feiern.push(zeig); clearTimeout(feierUhr); feierUhr = setTimeout(feierWeiter, warte); }
 function feierWeiter() {
   clearTimeout(feierUhr); if (!ich) return void (feiern.length = 0); if (!feiern.length) return;
-  const g = offen && hole(offen); if (dlg.open || $('#brett .mattband') || $('.chatf input')?.value || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
+  const g = offen && hole(offen); if (dlg.open || drei?.setz.laeuft() || $('.tisch .mattband') || $('.chatf input')?.value || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
   feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
 }
 // ---------- Neuigkeiten: zeigt jedem, was seit seinem letzten Besuch dazugekommen ist ----------
@@ -1289,7 +1298,7 @@ const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 let startEnde = null;
 function startSchnitt() {
   const id = offen, g = S.games[id], el = $('#spiel #brett'), k = 'start-' + ich;
-  if (!g || !el || g.kind !== 'online' || g.status !== 'live' || g.n > 1 || !dabei(g) || dlg.open || document.hidden || Fx.stufe() === 'aus') return;
+  if (!g || dreiAn(g) || !el || g.kind !== 'online' || g.status !== 'live' || g.n > 1 || !dabei(g) || dlg.open || document.hidden || Fx.stufe() === 'aus') return;
   const war = (merke.get(k) || '').split(',').filter(Boolean); if (war.includes(id)) return;
   merke.set(k, [...war, id].slice(-40).join()); startEnde?.(); startEnde = schnitt(el, S.players[gegner(g)]?.stil);
 }
@@ -1335,6 +1344,7 @@ function spielBild() {
     g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
     g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (leitung() ? wahlB('loeschen', 'Löschen', '', id) : '');
+  if (dreiDarf(g) && !(g.status === 'done' && analysen.has(aKey(g)))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('drei', merke.get('drei') === 'aus' ? 'Zauberschach' : 'Normales Brett'));
   if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
   $('#reakt').innerHTML = reaktLeiste(g); $('#zuschauer').innerHTML = zuschauerBild(id); if ($('#pchat')) chatBild(id);
   $('#wetten').innerHTML = wettBild(id, g);
@@ -1366,7 +1376,7 @@ function wettMelde() {
     if (offen === id && $('#brett')) {
       if (S.games[id].tc) { zeigeZuruf(x.von, `setzt ${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!`, 5000); continue; }
       const b = document.createElement('div'); b.className = `mattband wettband${x.auf === ich ? ' fuer' : ''}`; b.setAttribute('role', 'status');
-      b.innerHTML = `<small>${nm(x.von)}${mehr_}</small><b>${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!</b><span>${esc(wettSpruch(x, ich))}</span>`; $('#brett').append(b);
+      b.innerHTML = `<small>${nm(x.von)}${mehr_}</small><b>${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!</b><span>${esc(wettSpruch(x, ich))}</span>`; brettEl().append(b);
       ton(...(x.auf === ich ? [784, 988, 1319] : [392, 330, 262])); navigator.vibrate?.([80, 60, 160]); setTimeout(() => b.classList.add('da'), 60); setTimeout(() => b.classList.remove('da'), 4200); setTimeout(() => b.remove(), 4600);
     } else feiere(() => { if (S.games[id]?.status !== 'live') return; ton(...(x.auf === ich ? [784, 988, 1319] : [392, 330, 262])); geldFenster(`<h2>${nm(x.von)} setzt ${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!</h2><p>${esc(wettSpruch(x, ich))}</p>${mehr_ ? `<p class="klein">Dazu ${l.length - 1} weitere ${l.length > 2 ? 'Wetten' : 'Wette'}.</p>` : ''}`, 'Zur Partie', 'spiel-' + id, pbild(x.von, 'gr')); }, 800);
   }
@@ -1466,6 +1476,56 @@ function stufenFenster(titel_, l) {
   ton(659, 784, 988, 1319); const geld = l.filter(y => typeof y === 'number').reduce((a, b) => a + b, 0), waren = l.filter(y => typeof y === 'string'), schau_ = waren.at(-1);
   geldFenster(`<h2>${titel_}</h2><p>Dienstpass „${Ps.thema(passVon(ich).monat).name}“${l.length ? `. Neu für dich: <b>${[...waren.map(wareName), ...geld ? [`${geld} Taler`] : []].join(', ')}</b>` : ''}</p>`, 'Zum Dienstpass', 'pass', schau_ && probeBild(...wareTeil(schau_)));
 }
+// ---------- Zauberschach ----------
+// Das 3D-Brett wird erst geladen, wenn es jemand öffnet. Ob es an ist, gilt je Gerät
+let drei = null, dreiKaputt = false;
+const dreiHat = () => hatWare(ich, 'spezial', 'steinschach'), dreiDarf = g => dreiHat() && !dreiKaputt && !['nebel', 'huegel'].includes(g.modus);
+const dreiAn = g => dreiDarf(g) && merke.get('drei') !== 'aus' && !(g.status === 'done' && analysen.has(aKey(g)));
+const brettEl = () => $('.raum3d.da') || $('#brett'), ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+async function dreiLade(el) {
+  const p = document.createElement('p'); p.className = 'meissel'; p.setAttribute('role', 'status'); p.textContent = 'Statuen werden gemeißelt …'; el.append(p);
+  try {
+    const M = await import('./drei/spiel.js'), B = await M.lade({ ruhig: ruhig(), verloren: () => { drei = null; $('.tisch .raum3d')?.remove(); if ($('#spiel')) spielBild(); else if ($('#schau3')) zauberRuhe(); } }, x => { p.textContent = `Statuen werden gemeißelt … ${Math.round(x * 100)} %`; });
+    if (!el.isConnected) return null; p.remove(); el.classList.add('da'); el.prepend(B.el); B.hin(el); B.klang.an(merke.get('ton') !== 'aus'); return { M, B };
+  } catch (e) { console.error(e); p.remove(); dreiKaputt = true; toast(navigator.onLine === false ? 'Das Zauberschach braucht beim ersten Laden Internet.' : 'Das Zauberschach läuft auf diesem Gerät leider nicht.'); return null; }
+}
+// Schaltet in der Partie zwischen normalem Brett und Zauberschach um
+function zweiDrei(flach) {
+  let raum = drei = null;
+  const weg = () => { raum?.remove(); raum = drei = null; $('#spiel')?.classList.remove('in3d'); };
+  return st => {
+    if (raum && !raum.isConnected) weg(); // Grafik verloren, neu aufbauen
+    if (!dreiAn(hole(offen))) { if (raum) { weg(); st = { ...st, still: true }; } return flach(st); }
+    if (drei && raum) return drei.setz(st);
+    flach(st); if (raum) return; // so lange lädt es noch
+    const r = raum = document.createElement('div'); r.className = 'raum3d'; $('#brett').after(r);
+    dreiLade(r).then(x => {
+      if (raum !== r || !r.isConnected) return; if (!x) { weg(); return spielBild(); }
+      const matt = wer_ => { const b = document.createElement('div'); b.className = 'mattband'; b.setAttribute('role', 'status'); b.innerHTML = `<b>Schachmatt</b><span>${esc(typeof wer_ === 'string' ? wer_ : '')}</span>`; r.append(b); setTimeout(() => b.classList.add('da'), 1900); setTimeout(() => b.remove(), 5400); };
+      r.insertAdjacentHTML('beforeend', `<div class="dreileiste">${[['schraeg', 'Schräg'], ['oben', 'Von oben']].map(([a, t], i) => `<button type="button" data-a="drei3blick" data-v="${a}" aria-pressed="${!i}">${t}</button>`).join('')}</div>`);
+      drei = { setz: x.M.spielbrett(x.B, ziehe, { schnell: () => !!hole(offen)?.tc, aus: () => Fx.stufe() === 'aus', matt }) }; $('#spiel').classList.add('in3d'); spielBild();
+    });
+  };
+}
+const STATUE = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' }, statue = (f, wach) => `<span class="statue${wach ? ' wach' : ''}" style="--i:${'pnbrqk'.indexOf(f)}"></span>`;
+function zauberBand() {
+  const da = dreiHat(), l = Eh.pruefungen(ich, W), n = l.filter(x => x.wach).length;
+  return `<a class="zauberband" href="#zauberschach"><span>Spezialgegenstand</span><b>Zauberschach</b><small>${da ? 'Gehört dir' : n === 6 ? `Alle Statuen sind wach. ${Ta.SPEZIAL.steinschach[1]} Taler` : `${n} von 6 Statuen wach`}</small></a>`;
+}
+function zauberTeil() {
+  const l = Eh.pruefungen(ich, W), offen_ = l.filter(x => !x.wach).length, preis = Ta.SPEZIAL.steinschach[1], fehlt = preis - konto().stand;
+  if (dreiHat()) return `<p class="zstand"><b>Gehört dir.</b> ${dreiKaputt ? 'Auf diesem Gerät läuft es leider nicht.' : merke.get('drei') === 'aus' ? 'Auf diesem Gerät ist es gerade ausgeschaltet.' : 'Deine Partien laufen auf diesem Gerät im Zauberschach.'}</p>${dreiKaputt ? '' : `<button class="b breit${merke.get('drei') === 'aus' ? ' voll' : ''}" data-a="drei">${merke.get('drei') === 'aus' ? 'Einschalten' : 'Ausschalten'}</button>`}<p class="klein">Nur du siehst dieses Brett. Für Nebelschach, König auf dem Hügel und die Analyse bleibt das normale Brett.</p>`;
+  return `<h2>Erst die Statuen wecken</h2><p>Schlage mit jeder Figur oft genug, dann erwacht ihre Statue. Den König weckst du mit Mattsiegen. Alle bisherigen Online-Partien zählen mit, Partien gegen den Bot nicht.</p>
+    <ul class="statuen">${l.map(x => `<li class="${x.wach ? 'wach' : ''}">${statue(x.f, x.wach)}<b>${STATUE[x.f]}</b><span class="balken"><i style="width:${x.n / x.soll * 100}%"></i></span><small>${x.wach ? '✓ Wach' : `${x.n} von ${x.soll} ${x.f === 'k' ? 'Mattsiegen' : 'geschlagen'}`}</small></li>`).join('')}</ul>
+    ${offen_ ? `<p class="zstand"><b>${offen_ === 1 ? 'Noch 1 Statue schläft.' : `Noch ${offen_} Statuen schlafen.`}</b> Danach kostet das Zauberschach ${taler(preis)}.</p>` : fehlt > 0 ? `<p class="zstand"><b>Alle Statuen sind wach!</b> Dir fehlen noch ${taler(fehlt)} von ${taler(preis)}.</p>` : `<p class="zstand"><b>Alle Statuen sind wach!</b> Du hast ${taler(konto().stand)}.</p><button class="b voll breit" data-a="zauberkauf">Für ${preis} Taler kaufen</button>`}`;
+}
+const zauberBild = () => { const el = $('#zteil'); if (el) el.innerHTML = zauberTeil(); };
+const vZauber = () => `<main id="zauber"><p><a href="#laden">Zurück zum Laden</a></p><h1>Zauberschach</h1><div id="schau3" class="raum3d schau"></div><p>Ein Brett in 3D mit Statuen aus Stein. Sie schleifen über das Feld, holen aus und zerschlagen, was im Weg steht. Du kannst es drehen, heranholen und darauf ganz normal deine Partien spielen.</p><div id="zteil">${zauberTeil()}</div></main>`;
+function zauberRuhe(t = 'Vorschau ansehen') { const el = $('#schau3'); if (el) { el.className = 'raum3d schau'; el.innerHTML = `<img src="bilder/zauberschach.webp" alt="Das Zauberschach: Statuen aus Stein auf einem Steinbrett" width="900" height="1000"><button class="b voll" data-a="zauberschau">${t}</button>`; } }
+async function zauberSchau() {
+  const el = $('#schau3'); el.querySelector('button')?.remove(); const x = await dreiLade(el); if (!x) return zauberRuhe();
+  el.querySelector('img')?.remove(); x.M.vorfuehrung(x.B, () => { if (el.isConnected && !el.querySelector('button')) el.insertAdjacentHTML('beforeend', '<button class="b voll" data-a="zauberschau">Nochmal ansehen</button>'); });
+}
 function vLaden() {
   const c = konto(), [, ware] = Ta.REGALE[regal], L_ = Ta.LOHN, meineK = Ta.kopfgelder(S.players, W, store.now()).filter(k => k.von === ich).slice(0, 8), meineW = Ta.wetten(S.players, S.games).filter(x => x.von === ich).sort((a, b) => b.ts - a.ts).slice(0, 8);
   const meineG = gaben().l.filter(x => x.von === ich || x.an === ich).slice(0, 10);
@@ -1477,7 +1537,8 @@ function vLaden() {
   const nurR = (...r) => reihen.filter(x => r.includes(x[0])), teile = regal === 'orden' ? [['Orden', 'bild', nurR('orden')], ['Titel', 'titel', nurR('titel')], ['Bilder und Rahmen', 'bild', nurR('bild', 'rahmen')]] : [['', regal, reihen]];
   const kachel = ([r, k]) => { const x = Ta.REGALE[r][1][k], da = regal !== 'orden' && hatWare(ich, r, k), auf = da && aktiv(r, k); return `<button class="ware${auf ? ' an' : ''}" data-a="ware" data-v="${r}-${k}">${probeBild(r, k)}${r === 'titel' ? '' : `<b>${trenn(x[0])}</b>`}<small>${auf ? 'Angelegt' : da ? 'Gehört dir' : Ta.TROST[`${r}-${k}`] ? `Trostpreis, ab ${Ta.TROST[`${r}-${k}`]} Niederlagen` : taler(x[1])}</small></button>`; };
   return `<main><h1>Laden</h1><div class="schaufenster">${pbild(ich, 'gr')}<div><b>${nm(ich)}</b>${beiname(ich)}</div><strong>${taler(c.stand)}<small>Guthaben</small></strong></div>
-    <div class="reiter regale">${Object.entries(Ta.REGALE).filter(([k, [, l]]) => k !== 'design' || Object.keys(l).some(x => hatWare(ich, k, x) || Ps.kaeuflich(`${k}-${x}`, store.now()))).map(([k, [n]]) => `<button data-a="regal" data-v="${k}"${k === regal ? ' aria-current="true"' : ''}>${n}</button>`).join('')}</div>
+    ${zauberBand()}
+    <div class="reiter regale">${Object.entries(Ta.REGALE).filter(([k, [, l]]) => k !== 'spezial' && (k !== 'design' || Object.keys(l).some(x => hatWare(ich, k, x) || Ps.kaeuflich(`${k}-${x}`, store.now())))).map(([k, [n]]) => `<button data-a="regal" data-v="${k}"${k === regal ? ' aria-current="true"' : ''}>${n}</button>`).join('')}</div>
     ${regal === 'gold' ? goldBrett() : ''}
     ${regal === 'orden' ? '<p>Das alles kannst du nur anderen schenken. Orden hängen danach für alle sichtbar am Profil, auch mehrmals.</p>' : ''}
     ${regal === 'gold' ? '' : teile.map(([titel, art, l]) => `${titel ? `<h3>${titel}</h3>` : ''}<div class="waren w-${art}">${l.map(kachel).join('')}</div>`).join('')}
@@ -1552,15 +1613,17 @@ function render() {
     const war = offen; offen = letztesSpiel = m[2]; const g = hole(offen);
     if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); schau(); return spielBild(); }
     app.innerHTML = `<div id="kopf">${kopf()}</div>${vSpiel(offen)}`;
-    if ($('#spiel')) { setBrett = brett($('#brett'), ziehe, Fx); schau(); wachHalten(); spielBild(); }
+    if ($('#spiel')) { setBrett = zweiDrei(brett($('#brett'), ziehe, Fx)); schau(); wachHalten(); spielBild(); }
   } else if (h === 'chat' && !neu && $('#chat')) { chatBild(''); kopfNeu(); $('.chatkopf .b').textContent = merke.get('chatstumm') === 'ja' ? 'Hinweise einschalten' : 'Stumm schalten'; return schau(); // Schreibfeld in Ruhe lassen
   } else if (h === 'raetsel' && !neu && $('#raetsel') && rz.tag === Ta.tagVon(store.now())) { kopfNeu(); rzBild(); return schau(); // laufende Züge nicht unterbrechen
+  } else if (h === 'zauberschach' && !neu && $('#zauber')) { kopfNeu(); zauberBild(); return schau(); // Vorschau weiterlaufen lassen
   } else {
-    offen = null;
+    offen = null; drei = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' || h === 'zauberschach' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if (h === 'raetsel') { rzBrett = brett($('#rbrett'), rzZug, Fx); rz.still = true; rzBild(); }
+    if (h === 'zauberschach') zauberRuhe();
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
   }

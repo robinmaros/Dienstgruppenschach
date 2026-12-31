@@ -10,6 +10,12 @@ export { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth';
 export { getDatabase, ref, get, update, onValue, onDisconnect, serverTimestamp, connectDatabaseEmulator } from 'firebase/database';` } });
 await build({ ...opt, outfile: 'public/vendor/chess.js', stdin: { resolveDir: '.', contents: `export { Chess } from 'chess.js';` } });
 
+// Nur das, was das Zauberschach braucht; die Lizenz (MIT) steht am Ende der Datei
+await build({ ...opt, legalComments: 'eof', outfile: 'public/vendor/three.js', stdin: { resolveDir: '.', contents: `
+export { ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Float32BufferAttribute, Fog, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, MirroredRepeatWrapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, PointLight, Points, Quaternion, Raycaster, RepeatWrapping, RingGeometry, SRGBColorSpace, Scene, ShaderMaterial, Shape, Spherical, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderer } from 'three';
+export { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';` } });
+
 const svg = readFileSync('tools/figuren.svg', 'utf8');
 const symbols = [...'wb'].flatMap(c => [...'kqrbnp'].map(p => {
   const start = svg.indexOf(`<g id="${c}${p}"`);

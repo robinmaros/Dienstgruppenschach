@@ -152,6 +152,9 @@ export function beute(p, W) {
   }
   return r;
 }
+// Zauberschach freispielen: Jede Statue erwacht, wenn man mit ihrer Figur oft genug geschlagen hat, der König durch Mattsiege
+export const PRUEFUNGEN = { p: 15, n: 10, b: 10, r: 8, q: 10, k: 3 };
+export function pruefungen(p, W) { const x = beute(p, W); return Object.entries(PRUEFUNGEN).map(([f, soll]) => { const n = Math.min(soll, (f === 'k' ? x.matt : x.mit[f]) || 0); return { f, n, soll, wach: n >= soll }; }); }
 // { hat: Set, stand: { Kürzel: [erreicht, nötig] } }; titelArten: 'monat' und 'turnier', falls gewonnen
 export function erfolgsstand(p, W, botpartien = {}, L = null, jetzt = 0, titelArten = [], gold = 0) {
   const hat = new Set(), gegen = {}, tage = {}; let n = 0, siege = 0, folge = 0, bestF = 0, pech = 0, hand = 0, schwarz = 0, bestTag = 0, verloren = 0;

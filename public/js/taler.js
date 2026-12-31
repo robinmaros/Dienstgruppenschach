@@ -42,6 +42,8 @@ export const ORDEN = { kaffee: ['Kaffeeheld', 30, '☕', 'Hält alle wach'], kuc
 // Extras fürs Profil: [Name, Preis, was es macht]
 export const EXTRAS = { zaehler: ['Beutezähler', 120, 'Zeigt auf deinem Profil, wie viele Bauern, Springer, Läufer, Türme und Damen du schon geschlagen hast. Alle bisherigen Online-Partien zählen mit.'] };
 // Designs aus dem Dienstpass, alle anderen sind frei (design.js)
+// Spezialgegenstände: kosten Taler und müssen vorher freigespielt werden (Prüfungen in ehren.js). Haben eine eigene Seite im Laden, man kann sie nicht verschenken.
+export const SPEZIAL = { steinschach: ['Zauberschach', 1000] };
 export const DESIGN = { winter: ['Design „Winterdienst“', 500] };
 // Emojis mit eigenem Auftritt: [Name, Preis, Zeichen, Auftritt in szenen.js]
 export const EMOJI = {
@@ -51,7 +53,7 @@ export const EMOJI = {
 };
 export const emojiArt = z => Object.entries(EMOJI).find(([, x]) => x[2] === z)?.[0] ?? null;
 export const NUR_GABE = new Set(['bild-sonne', 'bild-blume', 'bild-zicke', 'rahmen-herz', 'titel-liebling', 'titel-held', 'titel-ehre', ...Object.keys(ORDEN).map(k => `orden-${k}`)]);
-export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], emoji: ['Emojis', EMOJI], extra: ['Extras', EXTRAS], design: ['Designs', DESIGN], orden: ['Nur als Geschenk', ORDEN] };
+export const REGALE = { bild: ['Profilbilder', BILDER], rahmen: ['Rahmen', RAHMEN], gold: ['Goldene Figuren', { ...GOLD, ...SATZ }], titel: ['Titel', TITEL], emoji: ['Emojis', EMOJI], extra: ['Extras', EXTRAS], design: ['Designs', DESIGN], spezial: ['Spezial', SPEZIAL], orden: ['Nur als Geschenk', ORDEN] };
 
 export const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1][x]?.[1] ?? 0; };
 // bekommen: Menge der geschenkten Waren, siehe gaben()

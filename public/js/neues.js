@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [52, '2026-12-31T17:16Z', 'Zauberschach', ['Neu im Laden: ein Brett in 3D mit Statuen aus Stein, die sich gegenseitig zerschlagen. Die Vorschau kann jeder ansehen.', 'Kaufen kannst du es erst, wenn alle sechs Statuen wach sind. Dafür musst du mit jeder Figur oft genug schlagen. Deine bisherigen Partien zählen mit.']],
   [51, '2026-12-31T13:46Z', 'Design „Winterdienst“ im Dienstpass', ['Wer im Dienstpass Stufe 20 erreicht, bekommt ein eigenes Design: Eisbrett, verschneite Wache, Schneemänner als Bauern. Auch ohne Goldspur. Der Pinguin liegt jetzt auf Stufe 19.']],
   [50, '2026-12-31T13:31Z', 'Rätsel, Bot des Tages und neue Figuren', ['Jeden Tag ein Rätsel: Finde das Matt und hol dir 5 Taler. Sieben Tage in Folge bringen 15 extra.', 'Dein erster Sieg des Tages gegen den Bot bringt 3 bis 10 Taler, je nach Stärke.', 'In Welten wie Galaxis oder Blaulicht erkennst du jetzt sofort, welche Figur was ist. Die alten Figuren gibt es weiter unter Design.']],
   [49, '2026-12-31T13:07Z', 'Analyse erklärt das Warum, neues Flughafen-Design', ['Die Analyse sagt dir jetzt in einfachen Worten, warum ein Zug schlecht war und warum der andere besser ist. Beides kannst du dir auf dem Brett vorspielen lassen.', 'Neues Design „Flughafen“: Jede Figur behält ihre klassische Form, du erkennst sie also sofort.']],
