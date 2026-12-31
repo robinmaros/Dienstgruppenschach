@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [44, '2026-12-31T03:38Z', 'Taler im Profil', ['!Auf jedem Profil stehen die Taler jetzt direkt beim Elo. Das siehst nur du.']],
   [43, '2026-12-31T03:30Z', 'Taler von allen und Bann', ['!In deinem Profil unter „Verwaltung“ siehst du jetzt die Kontostände aller Spieler. Nur du kannst das öffnen.', '!Aus „Ausblenden“ wird „Bannen“: Die Person kommt dann wirklich nicht mehr rein.', '!Du siehst bei deinen offenen Erfolgen jetzt auch, was hinter den geheimen steckt.']],
   [42, '2026-12-31T03:18Z', 'Vergebenes bleibt privat', ['!Was du an Talern und Titeln vergibst, sehen im Laden nur noch du und die Person selbst.']],
   [41, '2026-12-31T03:07Z', 'Titel vergeben', ['!Beim Vergeben stehen nur noch Titel zur Auswahl, die die Person noch nicht hat.']],
