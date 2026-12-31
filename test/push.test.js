@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verschluessle, vonB64, b64, neueSchluessel, sende } from '../public/js/push.js';
+import { verschluessle, vonB64, b64, neueSchluessel, sende, will, ARTEN } from '../public/js/push.js';
 import { readFileSync } from 'node:fs';
 import dienst from '../push-dienst/src/index.js';
 
@@ -31,4 +31,9 @@ test('Der Code zum Kopieren ist der Weiterleiter und läuft ohne eingestellte Va
   const lies = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(lies('../public/weiterleiter.txt'), lies('../push-dienst/src/index.js'));
   const r = await dienst.fetch(new Request('https://dienst.example/')); assert.equal((await r.json()).dienst, 'schach-push'); assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://robinmaros.github.io');
   const von = Origin => dienst.fetch(new Request('https://dienst.example/', { method: 'POST', headers: { Origin }, body: '[]' }), {}); assert.equal((await von('https://robinmaros.github.io')).status, 200); assert.equal((await von('https://fremd.example')).status, 403);
+});
+test('Ohne Auswahl kommen nur Herausforderungen und eigene Partien', () => {
+  assert.deepEqual(Object.keys(ARTEN).filter(a => will({}, a)), ['ruf', 'zug']); assert.equal(will(undefined, 'zug'), true); assert.equal(will({ pushwahl: { zug: false, thron: true } }, 'zug'), false);
+  assert.equal(will({ pushwahl: { zug: false, thron: true } }, 'thron'), true); assert.equal(will({ pushwahl: { thron: true } }, 'ruf'), true); assert.equal(will({}, 'gibtsnicht'), false);
+  const app = readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8'), genutzt = [...app.matchAll(/(?<!function )\bsag\(([^,]*),/g)].map(x => x[1]); assert.ok(genutzt.length > 15); for (const a of genutzt) assert.ok(ARTEN[a.replace(/'/g, '')], a);
 });

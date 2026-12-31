@@ -143,10 +143,29 @@ const dienst = () => S.players[S.admin]?.push;
 const geraetId = () => { let g = merke.get('geraet'); if (!g) merke.set('geraet', g = neueId()); return g; };
 const meinGeraet = () => S.players[ich]?.geraete?.[geraetId()];
 const geraeteVon = p => Object.values(S.players[p]?.geraete || {}).filter(g => g?.e);
-async function sag(leute, titel, text, hash = 'spielen', marke = hash) {
-  const d = dienst(), an = [].concat(leute).filter(p => p !== ich && !S.players[p]?.off).flatMap(geraeteVon);
+// Bei Zügen bleibt still, wer die Partie gerade offen vor sich hat; immer: trotzdem senden
+async function sag(art, leute, titel, text, hash = 'spielen', marke = hash, immer = false) {
+  const d = dienst(), an = [].concat(leute).filter(p => p !== ich && !S.players[p]?.off && Pu.will(S.players[p], art) && (immer || art !== 'zug' || !(online(p) && 'spiel-' + S.players[p]?.schaut?.g === hash))).flatMap(geraeteVon);
   if (!d || !an.length) return false;
   try { return (await Pu.sende(d, an, { titel, text, hash, marke })).some(x => x >= 200 && x < 300); } catch (e) { console.warn('Benachrichtigung', e); return false; }
+}
+const pushAn = () => !!meinGeraet() && Pu.kann() && Notification.permission === 'granted';
+async function pushEin() { // 'an', 'zu' (nicht erlaubt) oder 'fehler'
+  const d = dienst(); if (!d || !Pu.kann()) return 'fehler';
+  try { if (await Notification.requestPermission() !== 'granted') return 'zu'; return await tu({ [`players/${ich}/geraete/${geraetId()}`]: await Pu.anmelden(d.pub) }) ? 'an' : 'fehler'; } catch (e) { console.warn(e); return 'fehler'; }
+}
+// Der Weg ist auf jedem Gerät ein anderer, deshalb wählt man es zuerst aus
+const PUSHWEG = {
+  android: { name: 'Android', schritte: ['Tippe unten auf <b>Einschalten</b>.', 'Dein Handy fragt nach. Tippe auf <b>Zulassen</b>.'], hilfe: 'Dann sind sie blockiert. In Chrome: Tippe links neben der Adresse auf das Symbol, dann auf <b>Berechtigungen</b>, und schalte <b>Benachrichtigungen</b> ein. Liegt die App auf dem Startbildschirm: Halte ihr Symbol gedrückt, tippe auf <b>App-Info</b>, dann auf <b>Benachrichtigungen</b>.' },
+  iphone: { name: 'iPhone', schritte: ['Tippe unten auf <b>Einschalten</b>.', 'Dein iPhone fragt nach. Tippe auf <b>Erlauben</b>.'],
+    vorher: ['Auf dem iPhone geht das nur, wenn die App auf dem Home-Bildschirm liegt. Öffne diese Seite in <b>Safari</b>.', 'Tippe auf das Teilen-Symbol (Quadrat mit Pfeil nach oben). Siehst du es nicht, tippe zuerst auf <b>•••</b>.', 'Wähle <b>Zum Home-Bildschirm</b> und dann <b>Hinzufügen</b>.', 'Öffne die App über das neue Symbol und melde dich dort noch einmal an. Dieses Fenster kommt dann wieder, und du kannst sie einschalten.'],
+    hilfe: 'Schau in den <b>Einstellungen</b> unter <b>Mitteilungen</b> nach der App <b>Schach</b> und erlaube sie dort. Dein iPhone braucht mindestens iOS 16.4.' },
+  pc: { name: 'Computer', schritte: ['Klick unten auf <b>Einschalten</b>.', 'Der Browser fragt nach. Klick auf <b>Zulassen</b>.', 'Der Browser muss laufen, damit etwas ankommt. Die Seite selbst darf zu sein.'], hilfe: 'Klick links neben der Adresse auf das Symbol und erlaube dort die <b>Benachrichtigungen</b>. Kommt trotzdem nichts, schau in den Einstellungen deines Computers nach, ob der Browser Benachrichtigungen zeigen darf.' },
+};
+// Einmal auf jedem Gerät von selbst zeigen; wer sie schon an hat, bekommt gleich die Auswahl
+function pushHinweis() {
+  if (!dienst() || merke.get('pushinfo-' + ich)) return;
+  feiere(() => { merke.set('pushinfo-' + ich, '1'); pushAn() ? akt.pushwahl() : akt.pushhilfe(); }, 1000);
 }
 // Beim Start: Anmeldung auffrischen, falls der Browser die Adresse gewechselt hat
 async function pushPflege() {
@@ -222,7 +241,7 @@ async function ziehe(z, sicher) {
   if (id === 'bot') { botSetze(neu); return botDran(); }
   if (g.tc && g.n >= 2) { const f = farbe(g, ich), t = rest(g, f); if (t <= 0) return; neu[f + 't'] = Math.round(t) + g.inc; }
   if (g.draw && g.draw !== ich) delete neu.draw;
-  tu({ ['games/' + id]: neu }).then(ok => ok && sag(gegner(g), ...neu.status === 'done'
+  tu({ ['games/' + id]: neu }).then(ok => ok && sag('zug', gegner(g), ...neu.status === 'done'
     ? [neu.why === 'matt' ? neu.art ? 'Partie verloren' : 'Schachmatt' : 'Partie beendet', neu.why === 'matt' ? `${name(ich)} hat gewonnen: ${deutsch(z.san)}.` : `Remis gegen ${name(ich)}.`]
     : ['Du bist dran', `${name(ich)} hat gezogen${g.modus === 'nebel' ? '' : `: ${deutsch(z.san)}`}${neu.draw === ich ? ' und bietet Remis an' : ''}.`], 'spiel-' + id));
 }
@@ -332,7 +351,7 @@ const akt = {
       e.preventDefault(); const d = new FormData(e.target), mo = modusLies(d), z = ZEITEN[d.get('t')], to = d.get('p'), zu = schonOffen(to); if (zu) return void (dlg.querySelector('.fehler').textContent = zu[0]); merke.set('zeit', d.get('t')); dlg.close();
       if (await tu({ ['offers/' + neueId()]: { from: ich, to, col: d.get('c'), tc: z[0] * 6e4, inc: z[1] * 1e3, ts: store.TS, ...mo } }))
 {
-        sag(to === '*' ? aktive() : to, 'Herausforderung', `${name(ich)} fordert ${to === '*' ? 'alle' : 'dich'} heraus${mo.modus ? `: Spaßpartie ${modusName(mo)}` : ' zum Schach'}.`, 'spielen', 'ruf');
+        sag('ruf', to === '*' ? aktive() : to, 'Herausforderung', `${name(ich)} fordert ${to === '*' ? 'alle' : 'dich'} heraus${mo.modus ? `: Spaßpartie ${modusName(mo)}` : ' zum Schach'}.`, 'spielen', 'ruf');
         toast(to === '*' ? 'Herausforderung an alle gesendet.' : `${name(to)} ist herausgefordert.`, 'Bescheid geben', () => teile(`${name(ich)} fordert ${to === '*' ? 'euch' : 'dich'} zum Schach heraus!`));
       }
     };
@@ -341,24 +360,24 @@ const akt = {
     const o = S.offers[id]; if (!o) return;
     const w = o.col === 'w' || (o.col === 'r' && Math.random() < .5) ? o.from : ich;
     return tu({ ...offerWeg(id, true), ['games/' + id]: { kind: 'online', status: 'live', w, b: w === ich ? o.from : ich, turn: w, moves: '', n: 0, tc: o.tc, inc: o.inc, wt: o.tc, bt: o.tc, start: store.TS, last: store.TS, ...Mo.zusatz(o, (o.geber === 'ich') === (w === o.from) ? 'w' : 'b') } })
-      .then(ok => { if (!ok) return; sag(o.from, 'Herausforderung angenommen', w === ich ? `${name(ich)} hat Weiß und beginnt.` : 'Du hast Weiß und beginnst.', 'spiel-' + id); location.hash = 'spiel-' + id; });
+      .then(ok => { if (!ok) return; sag('zug', o.from, 'Herausforderung angenommen', w === ich ? `${name(ich)} hat Weiß und beginnt.` : 'Du hast Weiß und beginnst.', 'spiel-' + id); sag('spiel', aktive().filter(p => p !== o.from), 'Neue Partie', `${name(w)} gegen ${name(w === ich ? o.from : ich)}${o.modus ? `, ${modusName(o)}` : ''}. Schau zu!`, 'spiel-' + id, 'neuepartie'); location.hash = 'spiel-' + id; });
   },
   weg: id => tu(offerWeg(id), S.offers[id]?.from === ich ? 'Zurückgezogen.' : 'Abgelehnt.'),
   eintragen(p) {
     zeigeDlg(`<form><h2>Ergebnis eintragen</h2>${gegnerWahl(p)}<fieldset><legend>Wie ging es aus?</legend>${wahl('e', [['s', 'Gewonnen'], ['u', 'Remis'], ['n', 'Verloren']], 's')}</fieldset><fieldset><legend>Du hattest</legend>${wahl('c', [['w', 'Weiß'], ['b', 'Schwarz']], 'w')}</fieldset><p class="klein">Das Ergebnis zählt, sobald dein Gegner es in der App bestätigt.</p><button class="b voll breit">Eintragen</button></form>`);
     dlg.querySelector('form').onsubmit = e => {
       e.preventDefault(); const d = new FormData(e.target), g = d.get('p'), c = d.get('c'), r = d.get('e'); dlg.close();
-      tu({ ['games/' + neueId()]: { kind: 'real', status: 'pending', w: c === 'w' ? ich : g, b: c === 'w' ? g : ich, by: ich, res: r === 'u' ? '1/2-1/2' : (r === 's') === (c === 'w') ? '1-0' : '0-1', end: store.TS } }, `Eingetragen. ${name(g)} muss noch bestätigen.`).then(ok => ok && sag(g, 'Ergebnis bestätigen', `${name(ich)} hat eine Partie gegen dich eingetragen.`));
+      tu({ ['games/' + neueId()]: { kind: 'real', status: 'pending', w: c === 'w' ? ich : g, b: c === 'w' ? g : ich, by: ich, res: r === 'u' ? '1/2-1/2' : (r === 's') === (c === 'w') ? '1-0' : '0-1', end: store.TS } }, `Eingetragen. ${name(g)} muss noch bestätigen.`).then(ok => ok && sag('ruf', g, 'Ergebnis bestätigen', `${name(ich)} hat eine Partie gegen dich eingetragen.`));
     };
   },
   bestaetigen: id => tu({ ['games/' + id]: { ...S.games[id], status: 'done' } }, 'Bestätigt, die Rangliste ist aktualisiert.'),
   async verwerfen(id) { if (await frage(S.games[id].by === ich ? 'Eintrag zurückziehen?' : 'Dieses Ergebnis ablehnen?', S.games[id].by === ich ? 'Zurückziehen' : 'Ablehnen', true)) tu({ ['games/' + id]: null }, 'Entfernt.'); },
-  async aufgeben() { const id = offen; if (await frage('Partie aufgeben?', 'Aufgeben', true)) { if (id === 'bot') { if (bot.status === 'live') { botAuftrag++; botSetze({ ...bot, status: 'done', why: 'aufgabe', res: bot.w === ich ? '0-1' : '1-0', end: Date.now() }); } return; } const g = S.games[id]; if (g?.status === 'live') tu({ ['games/' + id]: { ...g, status: 'done', why: 'aufgabe', res: g.w === ich ? '0-1' : '1-0', end: store.TS } }).then(ok => ok && sag(gegner(g), 'Du hast gewonnen', `${name(ich)} hat aufgegeben.`, 'spiel-' + id)); } },
+  async aufgeben() { const id = offen; if (await frage('Partie aufgeben?', 'Aufgeben', true)) { if (id === 'bot') { if (bot.status === 'live') { botAuftrag++; botSetze({ ...bot, status: 'done', why: 'aufgabe', res: bot.w === ich ? '0-1' : '1-0', end: Date.now() }); } return; } const g = S.games[id]; if (g?.status === 'live') tu({ ['games/' + id]: { ...g, status: 'done', why: 'aufgabe', res: g.w === ich ? '0-1' : '1-0', end: store.TS } }).then(ok => ok && sag('zug', gegner(g), 'Du hast gewonnen', `${name(ich)} hat aufgegeben.`, 'spiel-' + id)); } },
   async abbrechen() { const id = offen; if (await frage('Partie ohne Wertung abbrechen?', 'Partie abbrechen', true) && await tu({ ['games/' + id]: null }, 'Abgebrochen.')) location.hash = 'spielen'; },
   remis() {
     const g = S.games[offen], id = offen;
-    if (g.draw && g.draw !== ich) return tu({ ['games/' + offen]: { ...g, status: 'done', why: 'einigung', res: '1/2-1/2', end: store.TS } }).then(ok => ok && sag(gegner(g), 'Remis', `${name(ich)} hat dein Angebot angenommen.`, 'spiel-' + id));
-    return tu({ ['games/' + offen]: { ...g, draw: ich } }, 'Remis angeboten.').then(ok => ok && sag(gegner(g), 'Remisangebot', `${name(ich)} bietet Remis an.`, 'spiel-' + id));
+    if (g.draw && g.draw !== ich) return tu({ ['games/' + offen]: { ...g, status: 'done', why: 'einigung', res: '1/2-1/2', end: store.TS } }).then(ok => ok && sag('zug', gegner(g), 'Remis', `${name(ich)} hat dein Angebot angenommen.`, 'spiel-' + id));
+    return tu({ ['games/' + offen]: { ...g, draw: ich } }, 'Remis angeboten.').then(ok => ok && sag('zug', gegner(g), 'Remisangebot', `${name(ich)} bietet Remis an.`, 'spiel-' + id));
   },
   async joker() {
     const id = offen, g = S.games[id], f = farbe(g, ich); if (g.modus !== 'joker' || g.turn !== ich || g.joker?.[f]) return;
@@ -370,13 +389,13 @@ const akt = {
   sieg: () => zeitEnde(offen, S.games[offen]),
   async erinnern() {
     const id = offen, p = gegner(S.games[id]), da = dienst() && geraeteVon(p).length;
-    if (da) { toast('Wird gesendet …'); if (await sag(p, 'Du bist dran', `${name(ich)} wartet auf deinen Zug.`, 'spiel-' + id)) return toast(`${name(p)} wurde erinnert.`); }
+    if (da) { toast('Wird gesendet …'); if (await sag('zug', p, 'Du bist dran', `${name(ich)} wartet auf deinen Zug.`, 'spiel-' + id, 'spiel-' + id, true)) return toast(`${name(p)} wurde erinnert.`); }
     return teile('Du bist am Zug in unserer Schachpartie!', '#spiel-' + id);
   },
   revanche() {
     const g = S.games[offen], p = gegner(g);
     const auf = schonOffen(p); if (auf) return toast(...auf);
-    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS, ...(g.modus ? { modus: g.modus } : {}), ...(g.modus === 'vorgabe' ? vorgabeAus(g) : {}) } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag(p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
+    tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS, ...(g.modus ? { modus: g.modus } : {}), ...(g.modus === 'vorgabe' ? vorgabeAus(g) : {}) } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag('ruf', p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
   },
   ply(n) { const p = partie(hole(offen)).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
   drehen() { drehung = !drehung; spielBild(); },
@@ -394,14 +413,25 @@ const akt = {
   leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
   ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
   // Benachrichtigungen
-  async pushan() {
-    const d = dienst(); if (!d) return;
-    if (!Pu.kann()) return toast(Pu.apfel() ? 'Auf dem iPhone geht das nur in der App vom Home-Bildschirm: Teilen, dann „Zum Home-Bildschirm“.' : 'Dieser Browser kann keine Benachrichtigungen.', 'OK', () => {});
-    try {
-      if (await Notification.requestPermission() !== 'granted') return toast('Benachrichtigungen sind für diese Seite blockiert. Du kannst sie in den Browser-Einstellungen erlauben.', 'OK', () => {});
-      toast('Wird eingeschaltet …');
-      if (await tu({ [`players/${ich}/geraete/${geraetId()}`]: await Pu.anmelden(d.pub) })) toast('Benachrichtigungen sind an.', 'Test senden', akt.pushtest);
-    } catch (e) { console.warn(e); toast('Einschalten hat nicht geklappt. Bitte später noch einmal versuchen.'); }
+  pushhilfe() {
+    const hier = Pu.geraetArt();
+    zeigeDlg(`<div class="pushh"><h2>Benachrichtigungen</h2><p>Dein Gerät kann sich melden, wenn dich jemand herausfordert oder du am Zug bist, auch wenn die App zu ist. Das schaltest du einmal pro Gerät ein.</p><h3>Welches Gerät hast du gerade?</h3>${Object.entries(PUSHWEG).map(([k, x]) => `<button type="button" class="b breit${k === hier ? ' voll' : ''}" data-a="pushweg" data-v="${k}">${x.name}</button>`).join('')}<button type="button" class="b breit leise" data-a="zu">Später</button></div>`);
+  },
+  pushweg(k) {
+    const x = PUSHWEG[k], hier = Pu.geraetArt() === k, an = pushAn(), fest = matchMedia('(display-mode: standalone)').matches || navigator.standalone, kann = Pu.kann() && (k !== 'iphone' || fest), zu_ = hier && kann && Notification.permission === 'denied';
+    const l = k === 'iphone' && (!fest || !hier) ? x.vorher : x.schritte;
+    zeigeDlg(`<div class="pushh"><h2>${x.name}</h2>${hier && an ? '<p>Auf diesem Gerät sind die Benachrichtigungen schon an.</p>' : `${hier ? '' : `<p>Das hier ist ${k === 'pc' ? 'kein Computer' : `kein ${x.name}-Gerät`}. Öffne die App dort und mach es so:</p>`}${hier && !kann && k !== 'iphone' ? `<p><b>Dieser Browser kann das nicht.</b> ${k === 'android' ? 'Öffne die Seite in Chrome. Hast du den Link in WhatsApp angetippt, geh oben auf ⋮ und dann auf „In Chrome öffnen“.' : 'Nimm Chrome, Edge oder Firefox.'}</p>` : ''}<ol class="schritte">${l.map(t => `<li>${t}</li>`).join('')}</ol><details${zu_ ? ' open' : ''}><summary>Es kommt keine Frage?</summary><p>${x.hilfe}</p></details>`}
+      <p class="fehler" role="alert"></p>${hier && an ? '<button type="button" class="b voll breit" data-a="pushwahl">Worüber möchtest du etwas hören?</button>' : hier && kann ? '<button type="button" class="b voll breit" id="pein">Einschalten</button>' : '<button type="button" class="b voll breit" data-a="zu">Alles klar</button>'}<button type="button" class="b breit" data-a="pushhilfe">Zurück</button></div>`);
+    const kn = $('#pein'); if (kn) kn.onclick = async () => {
+      const f = dlg.querySelector('.fehler'); kn.disabled = true; f.textContent = 'Wird eingeschaltet …';
+      const wie = await pushEin(); if (!kn.isConnected) return; if (wie === 'an') return akt.pushwahl(true);
+      kn.disabled = false; f.textContent = wie === 'zu' ? 'Benachrichtigungen sind noch nicht erlaubt. Oben steht, wo du sie freigibst.' : 'Das hat nicht geklappt. Prüfe die Verbindung und versuch es noch einmal.'; if (wie === 'zu') dlg.querySelector('details').open = true;
+    };
+  },
+  pushwahl(neu) {
+    const ich_ = S.players[ich];
+    zeigeDlg(`<form class="pushh"><h2>${neu === true ? 'Geschafft! ' : ''}Worüber möchtest du etwas hören?</h2>${Object.entries(Pu.ARTEN).map(([k, [t, u]]) => `<label class="haken"><input type="checkbox" name="${k}"${Pu.will(ich_, k) ? ' checked' : ''}><span><b>${t}</b><small>${u}</small></span></label>`).join('')}<p class="klein">Gilt für alle deine Geräte. Ändern kannst du es jederzeit in deinem Profil.</p><button class="b voll breit">Speichern</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => { e.preventDefault(); const d = new FormData(e.target); if (await tu({ [`players/${ich}/pushwahl`]: Object.fromEntries(Object.keys(Pu.ARTEN).map(k => [k, d.has(k)])) })) { dlg.close(); pushAn() ? toast('Gespeichert.', 'Test senden', akt.pushtest) : toast('Gespeichert.'); } };
   },
   async pushaus() { await Pu.abmelden().catch(() => {}); merke.set('pushspaeter', '1'); tu({ [`players/${ich}/geraete/${geraetId()}`]: null }, 'Benachrichtigungen sind auf diesem Gerät aus.'); },
   pushspaeter() { merke.set('pushspaeter', '1'); render(); },
@@ -429,7 +459,7 @@ const akt = {
       const wie = await Pu.pruefeDienst(url);
       if (wie !== 'ok') { f.textContent = wie === 'anders' ? 'Die Adresse stimmt, aber dort läuft noch nicht der richtige Code. Mach Schritt 3 und 4 noch einmal und tippe am Ende auf Deploy.' : 'Unter dieser Adresse antwortet nichts. Prüfe, ob sie vollständig ist. Direkt nach dem Anlegen dauert es manchmal eine Minute.'; return; }
       // Die Schlüssel bleiben beim Wechsel der Adresse gleich, sonst müssten sich alle neu anmelden
-      if (await tu({ [`players/${ich}/push`]: { ...(da ? { pub: da.pub, priv: da.priv } : await Pu.neueSchluessel()), url } })) { dlg.close(); toast('Eingerichtet. Jetzt auch auf diesem Gerät einschalten?', 'Einschalten', akt.pushan); }
+      if (await tu({ [`players/${ich}/push`]: { ...(da ? { pub: da.pub, priv: da.priv } : await Pu.neueSchluessel()), url } })) { dlg.close(); toast('Eingerichtet. Jetzt auch auf diesem Gerät einschalten?', 'Einschalten', akt.pushhilfe); }
     };
   },
   // Verwalter: alles als Datei. PINs und Gruppencode sind für niemanden lesbar, Push-Zugänge gehören nicht in eine Datei
@@ -470,7 +500,7 @@ const akt = {
       dlg.querySelector('form').onsubmit = async e => {
         e.preventDefault(); const d = new FormData(e.target), p = d.get('p'), grund = d.get('g').trim(); if (!p) return; dlg.close();
         if (preis > konto().stand) return toast('Dafür reichen deine Taler nicht mehr.'); if (hatWare(p, r, k)) return toast(`${name(p)} hat das inzwischen schon.`);
-        if (await tu({ [`players/${ich}/taler/gabe/${neueId()}`]: { an: p, ware: `${r}-${k}`, grund, ts: store.TS } }, `Geschenk ist bei ${name(p)}.`)) { ton(988, 1319); sag(p, 'Geschenk', `${name(ich)} schenkt dir: ${r === 'titel' ? `Titel „${n}“` : n}${grund ? `. ${grund}` : ''}`, 'laden', 'geschenk'); }
+        if (await tu({ [`players/${ich}/taler/gabe/${neueId()}`]: { an: p, ware: `${r}-${k}`, grund, ts: store.TS } }, `Geschenk ist bei ${name(p)}.`)) { ton(988, 1319); sag('gabe', p, 'Geschenk', `${name(ich)} schenkt dir: ${r === 'titel' ? `Titel „${n}“` : n}${grund ? `. ${grund}` : ''}`, 'laden', 'geschenk'); }
       };
     };
   },
@@ -481,7 +511,7 @@ const akt = {
     zeigeDlg(`<form><h2>${nm(p)} Taler schenken</h2><fieldset><legend>Wie viel? Du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><label class="feld">Nachricht, wenn du magst<input name="g" maxlength="60" autocomplete="off" placeholder="Danke fürs Einspringen"></label><p class="klein">Die Taler kommen von deinem Guthaben. Zurücknehmen geht nicht. Heute kannst du noch ${frei} verschenken.</p><button class="b voll breit">Schenken</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const d = new FormData(e.target), n = +d.get('n'), grund = d.get('g').trim(); dlg.close(); if (!(n > 0) || n > konto().stand || n > Ta.heuteFrei(gaben().l, ich, store.now())) return;
-      if (await tu({ [`players/${ich}/taler/gabe/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag(p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler${grund ? `: ${grund}` : ''}`, 'laden', 'geschenk');
+      if (await tu({ [`players/${ich}/taler/gabe/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag('gabe', p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler${grund ? `: ${grund}` : ''}`, 'laden', 'geschenk');
     };
   },
   kopfgeld(p) {
@@ -490,7 +520,7 @@ const akt = {
     zeigeDlg(`<form><h2>Kopfgeld auf ${nm(p)}</h2><p>Wer ${nm(p)} als Nächstes in einer gewerteten Partie schlägt, kassiert. Nur du selbst nicht.</p><fieldset><legend>Wie viel? Du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><p class="klein">Zurücknehmen geht nicht. Holt es in 30 Tagen niemand, bekommst du die Taler zurück. Alle sehen das Kopfgeld, aber nicht, von wem es ist.</p><button class="b voll breit">Aussetzen</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const n = +new FormData(e.target).get('n'); dlg.close(); if (!(n > 0) || n > konto().stand) return;
-      if (await tu({ [`players/${ich}/taler/kopf/${neueId()}`]: { auf: p, n, ts: store.TS } })) { toast(`${n} Taler auf ${name(p)} ausgesetzt.`); sag(p, 'Kopfgeld', `Auf dich sind jetzt ${kopfAuf(p)} Taler ausgesetzt.`, 'spieler-' + p, 'kopf'); }
+      if (await tu({ [`players/${ich}/taler/kopf/${neueId()}`]: { auf: p, n, ts: store.TS } })) { toast(`${n} Taler auf ${name(p)} ausgesetzt.`); sag('gabe', p, 'Kopfgeld', `Auf dich sind jetzt ${kopfAuf(p)} Taler ausgesetzt.`, 'spieler-' + p, 'kopf'); }
     };
   },
   melden() {
@@ -501,7 +531,7 @@ const akt = {
       e.preventDefault(); const d = new FormData(e.target), t = Me.text(d.get('t')), art = d.get('art'), kn = e.target.querySelector('.voll'); if (!t || kn.disabled) return; kn.disabled = true;
       // Das Fenster bleibt bei einem Fehlschlag offen, damit der Text nicht verloren geht
       if (!await tu({ [`players/${ich}/meldung/${neueId()}`]: { art, t, ts: store.TS, v, g, ...(p ? { p } : {}) } })) { kn.disabled = false; return; }
-      dlg.close(); toast('Danke, ist angekommen!', 'Ansehen', () => location.hash = 'ideen'); if (S.admin) sag(S.admin, art === 'idee' ? 'Neue Idee' : 'Neuer Fehler', `${name(ich)}: ${t.slice(0, 80)}`, 'ideen');
+      dlg.close(); toast('Danke, ist angekommen!', 'Ansehen', () => location.hash = 'ideen'); if (S.admin) sag('idee', S.admin, art === 'idee' ? 'Neue Idee' : 'Neuer Fehler', `${name(ich)}: ${t.slice(0, 80)}`, 'ideen');
     };
   },
   antworten(v) {
@@ -510,7 +540,7 @@ const akt = {
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const d = new FormData(e.target), st = d.get('st'), a = Me.text(d.get('a')), b = `players/${x.von}/meldung/${x.id}/`;
       if (!S.players[x.von]?.meldung?.[x.id]) { dlg.close(); return toast('Die Meldung wurde inzwischen gelöscht.'); }
-      if (await tu({ [b + 'st']: st, [b + 'a']: a || null, [b + 'ats']: store.TS })) { dlg.close(); toast('Gespeichert.'); sag(x.von, 'Antwort auf deine Meldung', a || Me.STAND[st], 'ideen'); }
+      if (await tu({ [b + 'st']: st, [b + 'a']: a || null, [b + 'ats']: store.TS })) { dlg.close(); toast('Gespeichert.'); sag('idee', x.von, 'Antwort auf deine Meldung', a || Me.STAND[st], 'ideen'); }
     };
   },
   async meldweg(v) { const [p, id] = v.split('/'); if (await frage('Meldung löschen?', 'Löschen', true)) tu({ [`players/${p}/meldung/${id}`]: null }, 'Gelöscht.'); },
@@ -519,7 +549,7 @@ const akt = {
     zeigeDlg(`<form><h2>${p === ich ? 'Dir selbst' : nm(p)} Taler schenken</h2><fieldset><legend>Wie viel?</legend>${wahl('n', [10, 25, 50, 100, 200].map(n => [n, n]), 50)}</fieldset><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Kuchen mitgebracht"></label><p class="klein">Alle sehen das Geschenk mit Grund im Laden.</p><button class="b voll breit">Schenken</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const d = new FormData(e.target), n = +d.get('n'), grund = d.get('g').trim(); if (!grund) return; dlg.close();
-      if (await tu({ [`players/${ich}/taler/geschenk/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag(p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler: ${grund}`, 'laden', 'geschenk');
+      if (await tu({ [`players/${ich}/taler/geschenk/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag('gabe', p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler: ${grund}`, 'laden', 'geschenk');
     };
   },
   async geschenkweg(id) { if (await frage('Geschenk zurücknehmen?', 'Zurücknehmen', true)) tu({ [`players/${ich}/taler/geschenk/${id}`]: null }, 'Zurückgenommen.'); },
@@ -538,13 +568,13 @@ const akt = {
   turnierneu() {
     zeigeDlg(`<form><h2>Neues Turnier</h2><label class="feld">Name<input name="n" required maxlength="40" autocomplete="off" value="Turnier ${esc(Eh.monatsname(Eh.monat(store.now())))}"></label><p class="klein">Jeder spielt einmal gegen jeden, online oder am Brett. Erst melden sich alle an, dann startest du.</p><button class="b voll breit">Anmeldung öffnen</button></form>`);
     dlg.querySelector('form').onsubmit = async e => { e.preventDefault(); const n = new FormData(e.target).get('n').trim(), id = neueId(); dlg.close();
-      if (n && await tu({ [`players/${ich}/turnier/${id}`]: { name: n, status: 'offen', neu: store.TS }, [`players/${ich}/dabei/${id}`]: true }, 'Die Anmeldung ist offen.')) sag(aktive(), 'Neues Turnier', `${n}: Jetzt anmelden.`, 'turnier'); };
+      if (n && await tu({ [`players/${ich}/turnier/${id}`]: { name: n, status: 'offen', neu: store.TS }, [`players/${ich}/dabei/${id}`]: true }, 'Die Anmeldung ist offen.')) sag('turnier', aktive(), 'Neues Turnier', `${n}: Jetzt anmelden.`, 'turnier'); };
   },
   mitmachen: id => tu({ [`players/${ich}/dabei/${id}`]: true }, 'Du bist dabei.'),
   absagen: id => tu({ [`players/${ich}/dabei/${id}`]: null }, 'Abgemeldet.'),
   async turnierstart(id) {
     const t = turniere()[id], leute = gemeldetFuer(id); if (leute.length < 3) return toast('Es braucht mindestens 3 Teilnehmer.');
-    if (await frage(`Turnier mit ${leute.length} Teilnehmern starten? Danach kann niemand mehr dazukommen.`, 'Starten') && await tu({ [`players/${ich}/turnier/${id}`]: { ...t, status: 'laeuft', start: store.TS, dabei: Object.fromEntries(leute.map(p => [p, true])) } }, 'Das Turnier läuft.')) sag(leute, 'Turnier gestartet', `${t.name}: Du hast ${leute.length - 1} Partien vor dir.`, 'turnier');
+    if (await frage(`Turnier mit ${leute.length} Teilnehmern starten? Danach kann niemand mehr dazukommen.`, 'Starten') && await tu({ [`players/${ich}/turnier/${id}`]: { ...t, status: 'laeuft', start: store.TS, dabei: Object.fromEntries(leute.map(p => [p, true])) } }, 'Das Turnier läuft.')) sag('turnier', leute, 'Turnier gestartet', `${t.name}: Du hast ${leute.length - 1} Partien vor dir.`, 'turnier');
   },
   async turnierende(id) { if (await frage('Turnier jetzt beenden? Nicht gespielte Partien zählen dann nicht.', 'Beenden')) tu({ [`players/${ich}/turnier/${id}`]: { ...turniere()[id], status: 'ende', ende: store.TS } }, 'Beendet.'); },
   async turnierweg(id) { if (await frage('Turnier löschen? Die Partien selbst bleiben in der Rangliste.', 'Löschen', true)) tu({ [`players/${ich}/turnier/${id}`]: null }, 'Gelöscht.'); },
@@ -641,7 +671,7 @@ function reaktLeiste(g) {
 let schautGerade = null, schautZeit = 0;
 function schau() {
   if (!ich || !store) return;
-  const g = offen && S.games[offen], will = g?.status === 'live' && g.kind === 'online' && !dabei(g) && !document.hidden ? offen : null;
+  const g = offen && S.games[offen], will = g?.status === 'live' && g.kind === 'online' && !document.hidden ? offen : null; // auch bei eigenen Partien, dann kommt keine Benachrichtigung über den Zug
   // Nach einem Verbindungsabbruch hat der Server den Eintrag gelöscht, dann neu setzen
   if (will === schautGerade && !(will && !S.players[ich]?.schaut && Date.now() - schautZeit > 5000)) return;
   schautGerade = will; schautZeit = Date.now(); store.update({ [`players/${ich}/schaut`]: will ? { g: will, t: store.TS } : null }).catch(() => {});
@@ -723,7 +753,7 @@ document.addEventListener('submit', async e => {
   const ok = await tu({ ...Object.fromEntries(Ch.zuViel(S.players[ich]?.chat).map(x => [basis + x, null])), [basis + id]: { t, ts: store.TS, ...(raum ? { g: raum, o: true } : {}) } });
   if (!ok) { if (!f.t.value) f.t.value = t; return; }
   chatBild(raum, true); if (Ta.emojiArt(t) && darfEmoji(ich, t)) akt.abspielen(t);
-  if (raum) sag(spielerVon(S.games[raum]).filter(p => p !== ich), name(ich), t, 'spiel-' + raum);
+  if (raum) sag('pchat', spielerVon(S.games[raum]).filter(p => p !== ich), name(ich), t, 'spiel-' + raum); else sag('gruppe', aktive(), `${name(ich)} im Gruppenchat`, t, 'chat');
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && ($('#chat') || $('#pchat'))) { chatGelesen($('#chat') ? '' : offen); kopfNeu(); } });
 const kopfNeu = () => { const k = $('#kopf'); if (k) k.innerHTML = kopf(/^spiel(er)?-/.test(ansicht) ? '' : ansicht === 'elo' || ansicht === 'turnier' ? 'rangliste' : ansicht); };
@@ -779,7 +809,7 @@ const feiern = []; let feierUhr = 0;
 function feiere(zeig, warte = 0) { feiern.push(zeig); clearTimeout(feierUhr); feierUhr = setTimeout(feierWeiter, warte); }
 function feierWeiter() {
   clearTimeout(feierUhr); if (!ich) return void (feiern.length = 0); if (!feiern.length) return;
-  const g = offen && hole(offen); if (dlg.open || $('#brett .mattband') || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
+  const g = offen && hole(offen); if (dlg.open || $('#brett .mattband') || $('.chatf input')?.value || (g?.status === 'live' && dabei(g))) return void (feierUhr = setTimeout(feierWeiter, 700));
   feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
 }
 // ---------- Neuigkeiten: zeigt jedem, was seit seinem letzten Besuch dazugekommen ist ----------
@@ -881,8 +911,8 @@ function thronMelde() {
   merke.set('thron-' + ich, jetzt); if (kenne == null || !t) return; // beim ersten Mal still merken
   if (kenne.split('|')[0] === t.p) return; // nur der Zeitpunkt hat sich verschoben
   const opfer = t.vorher && S.players[t.vorher] ? name(t.vorher) : '';
+  if (t.id && opfer && store.now() - t.von < 6e4 && (t.p === ich || (t.vorher === ich && !online(t.p)))) sag('thron', aktive(), 'Thronwechsel', `${name(t.p)} hat ${opfer} vom Thron gestoßen!`, 'rangliste', 'thron');
   if (t.p === ich) {
-    if (t.id && store.now() - t.von < 6e4) sag(aktive(), 'Thronwechsel', `${name(ich)} hat ${opfer} vom Thron gestoßen!`, 'rangliste', 'thron');
     return void feiere(() => {
       ton(392, 523, 659, 784);
       zeigeDlg(`<div class="gekroent"><div>${krone}${figur('w', 'k')}</div><h2>Der Thron gehört dir!</h2><p>${!opfer ? '' : t.id ? `Du hast ${esc(opfer)} gestürzt. ` : `${esc(opfer)} hat zu lange pausiert. `}Jetzt wollen dich alle schlagen.</p><a class="b voll breit" href="#rangliste">Zum Thron</a></div>`);
@@ -982,7 +1012,7 @@ const neueAntworten = () => { const ab = +merke.get('antwort-' + ich) || 0; retu
 function hinweise() {
   const l = [], nM = neueMeldungen(), nA = neueAntworten();
   if (nM || nA) l.push(`<li class="ruf"><div><b>${nM ? nM === 1 ? 'Eine neue Meldung' : `${nM} neue Meldungen` : nA === 1 ? 'Antwort auf deine Meldung' : `${nA} Antworten auf deine Meldungen`}</b><p>Ideen und Fehler</p></div><div class="reihe"><a class="b voll" href="#ideen">Ansehen</a></div></li>`);
-  if (dienst() && !meinGeraet() && !merke.get('pushspaeter') && (Pu.kann() ? Notification.permission !== 'denied' : Pu.apfel())) l.push(`<li class="ruf"><div><b>Benachrichtigungen</b><p>Erfahre sofort, wenn du dran bist, auch bei geschlossener App.</p></div><div class="reihe"><button class="b" data-a="pushspaeter">Nicht jetzt</button><button class="b voll" data-a="pushan">Einschalten</button></div></li>`);
+  if (dienst() && !meinGeraet() && !merke.get('pushspaeter') && (Pu.kann() ? Notification.permission !== 'denied' : Pu.apfel())) l.push(`<li class="ruf"><div><b>Benachrichtigungen</b><p>Erfahre sofort, wenn du dran bist, auch bei geschlossener App.</p></div><div class="reihe"><button class="b" data-a="pushspaeter">Nicht jetzt</button><button class="b voll" data-a="pushhilfe">Einschalten</button></div></li>`);
   for (const [id, t] of Object.entries(turniere())) {
     if (t.status === 'offen' && !S.players[ich]?.dabei?.[id]) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Jeder gegen jeden, ${gemeldetFuer(id).length} angemeldet</p></div><div class="reihe"><button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button></div></li>`);
     if (t.status === 'laeuft' && t.dabei?.[ich]) { const n = Eh.turnierStand(t, W).paare.filter(p => !p.g && (p.a === ich || p.b === ich)).length; if (n) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Dir ${n === 1 ? 'fehlt noch 1 Partie' : `fehlen noch ${n} Partien`}</p></div><div class="reihe"><a class="b" href="#turnier">Zum Turnier</a></div></li>`); }
@@ -1077,7 +1107,7 @@ function erfolgTeil(p, hat, stand) {
     ${da.length ? `<ul class="erfolge">${da.map(karte).join('')}</ul>` : p === ich ? '' : '<p class="leer">Noch keine.</p>'}
     ${zeig.length ? `<h3>${erfAlle ? 'Noch offen' : 'Als Nächstes'}</h3><ul class="erfolge">${zeig.map(karte).join('')}</ul>` : ''}${offen_.length > 6 ? `<button class="b breit" data-a="erfalle">${erfAlle ? 'Weniger zeigen' : `Alle ${offen_.length} offenen zeigen`}</button>` : ''}`;
 }
-const pushTeil = () => `<div class="reihe links" style="margin-top:8px">${meinGeraet() && Pu.kann() && Notification.permission === 'granted' ? '<button class="b" data-a="pushaus">Benachrichtigungen ausschalten</button><button class="b" data-a="pushtest">Test senden</button>' : '<button class="b voll" data-a="pushan">Benachrichtigungen einschalten</button>'}</div>`;
+const pushTeil = () => `<h2>Benachrichtigungen</h2><p class="klein">${pushAn() ? 'Auf diesem Gerät eingeschaltet.' : 'Auf diesem Gerät ausgeschaltet.'}</p><div class="reihe links">${pushAn() ? '<button class="b" data-a="pushwahl">Worüber?</button><button class="b" data-a="pushtest">Test senden</button><button class="b" data-a="pushaus">Ausschalten</button>' : '<button class="b voll" data-a="pushhilfe">Einschalten</button>'}</div>`;
 function vSpieler(p) {
   if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
   const s = W.stats[p], l = verlauf(p);
@@ -1410,7 +1440,7 @@ function start(pid) {
       kontoC = gabenC = null; passC = {};
       if (k === 'games') { roh = S.games; spieleNeu(); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); pushHinweis(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }

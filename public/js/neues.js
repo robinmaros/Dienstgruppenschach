@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [37, '2026-12-31T02:28Z', 'Benachrichtigungen', ['Dein Gerät kann sich jetzt melden, wenn dich jemand herausfordert oder du am Zug bist. Die App zeigt dir gleich, wie du das einschaltest.', 'In deinem Profil wählst du aus, worüber du sonst noch etwas hören möchtest.']],
   [36, '2026-12-31T00:30Z', 'Benachrichtigungen einrichten', ['!In deinem Profil unter „Verwaltung“ kannst du die Benachrichtigungen jetzt ohne GitHub einrichten.']],
   [35, '2026-12-30T23:45Z', 'Ideen vorschlagen und Fehler melden', ['Unten auf der Startseite und in deinem Profil kannst du jetzt Ideen vorschlagen und Fehler melden.', 'Dort siehst du auch, was daraus wird.', '!Neue Meldungen stehen bei dir auf der Startseite. Du kannst antworten und alles Offene als Text kopieren.']],
   [34, '2026-12-30T23:29Z', 'Analyse ohne Hin- und Herscrollen', ['In der Analyse bleibt das Brett stehen, Knöpfe, Fehler und Erklärung sind direkt darunter.', 'Der Chat einer Partie steht jetzt ganz unten.']],

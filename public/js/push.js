@@ -62,3 +62,18 @@ export async function anmelden(pub) {
   return { e: endpoint, p: keys.p256dh, a: keys.auth };
 }
 export const abmelden = async () => (await (await reg())?.pushManager.getSubscription())?.unsubscribe();
+
+// ---------- Worüber? Jeder stellt es bei sich ein (players/<pid>/pushwahl), wer sendet, richtet sich danach ----------
+export const ARTEN = {
+  ruf: ['Herausforderungen', 'Jemand fordert dich heraus oder trägt ein Ergebnis ein', true],
+  zug: ['Deine Partien', 'Du bist dran, Remisangebote und das Ende der Partie', true],
+  pchat: ['Nachrichten in deinen Partien', 'Jemand schreibt im Chat zu deiner Partie'],
+  gruppe: ['Gruppenchat', 'Jede neue Nachricht an alle'],
+  thron: ['Thronwechsel', 'Jemand wird vom Thron gestoßen'],
+  spiel: ['Neue Partien', 'Andere fangen an zu spielen und du kannst zuschauen'],
+  turnier: ['Turniere', 'Anmeldung und Start'],
+  gabe: ['Geschenke und Kopfgeld', 'Du bekommst etwas oder wirst gesucht'],
+  idee: ['Ideen und Fehler', 'Neues zu Meldungen'],
+};
+export const will = (spieler, art) => { const w = spieler?.pushwahl?.[art]; return typeof w === 'boolean' ? w : !!ARTEN[art]?.[2]; };
+export const geraetArt = () => apfel() ? 'iphone' : /Android/.test(navigator.userAgent) ? 'android' : 'pc';

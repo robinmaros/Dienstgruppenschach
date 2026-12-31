@@ -41,7 +41,7 @@ Den Gruppencode kennt nur, wer ihn festgelegt hat. Ist er vergessen, führt „N
 Browser dürfen die Push-Server nicht direkt ansprechen. Deshalb reicht ein kleiner Cloudflare Worker (`push-dienst/`) die Nachrichten
 durch. Verschlüsselt und signiert wird in der App (`public/js/push.js`), der Worker kann nichts mitlesen. Eingerichtet wird er auf dem
 Profil des Verwalters. Der Code zum Einfügen bei Cloudflare liegt als Kopie in `public/weiterleiter.txt`. Die Schlüssel entstehen dabei in der App und liegen unter `players/<Verwalter>/push`, lesbar nur für
-Mitglieder der Gruppe. Geräte liegen unter `players/<name>/geraete`. Wer das Repo kopiert, passt `SEITE` in `push-dienst/src/index.js` (und der Kopie) sowie `APP` in `push-dienst/wrangler.jsonc` an.
+Mitglieder der Gruppe. Geräte liegen unter `players/<name>/geraete`, die Auswahl der Themen unter `players/<name>/pushwahl` (Liste und Voreinstellung in `ARTEN`, `public/js/push.js`). Wer das Repo kopiert, passt `SEITE` in `push-dienst/src/index.js` (und der Kopie) sowie `APP` in `push-dienst/wrangler.jsonc` an.
 
 ## Aufbau
 
