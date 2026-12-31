@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [49, '2026-12-31T13:07Z', 'Analyse erklärt das Warum, neues Flughafen-Design', ['Die Analyse sagt dir jetzt in einfachen Worten, warum ein Zug schlecht war und warum der andere besser ist. Beides kannst du dir auf dem Brett vorspielen lassen.', 'Neues Design „Flughafen“: Jede Figur behält ihre klassische Form, du erkennst sie also sofort.']],
   [48, '2026-12-31T05:34Z', 'Abstimmungen', ['Es kann jetzt Abstimmungen geben. Läuft eine, steht sie auf der Startseite.', 'Du kannst mehrere Antworten wählen und eigene Vorschläge machen, die alle sofort sehen. Wie abgestimmt wurde, sieht nur der Verwalter.', '!Starten kannst du sie auf der Startseite ganz unten unter „Abstimmung“. Die Frage zum Thron ist schon ausgefüllt.']],
   [47, '2026-12-31T03:56Z', 'Figuren besser erkennen', ['In den Welten wie Galaxis oder Blaulicht zeigt ein kleines Zeichen, was Turm, Springer oder Läufer ist. Unter Design lässt es sich ausschalten.', 'Die Animationen beim Ziehen und Schlagen kannst du jetzt frei wählen, auch mit klassischen Figuren: Design, dann „Selbst mischen“.']],
   [46, '2026-12-31T03:51Z', 'Ein Geheimnis im Laden', ['Bei den goldenen Figuren gibt es jetzt ein Geheimnis. Wer alle 16 hat, findet es heraus.', '!Es sind Diamantfiguren. Nur du siehst sie schon vorher im Laden bei den goldenen Figuren.']],

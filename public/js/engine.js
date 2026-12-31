@@ -1,4 +1,5 @@
 // Kleiner Schachbot: 0x88-Brett, Alpha-Beta-Suche mit Ruhesuche und Hashtabelle.
+import { auswerten } from './analyse.js';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const [B, S, L, T, D, K] = [1, 2, 3, 4, 5, 6], WERT = [0, 100, 320, 330, 500, 900, 0];
 const Z = { [S]: [33, 31, 18, 14, -33, -31, -18, -14], [L]: [17, 15, -17, -15], [T]: [16, 1, -16, -1], [D]: [17, 15, -17, -15, 16, 1, -16, -1], [K]: [17, 15, -17, -15, 16, 1, -16, -1] };
@@ -182,7 +183,14 @@ function stellung(zeit) {
 const spieleVor = z => { if (!spiele(z)) throw new Error('Ungültiger Zug ' + z); };
 export function* analysiere(moves, zeit = 250, fen) {
   lade(fen); killer = []; verlauf.fill(0); HF.fill(0);
-  for (let i = 0; i <= moves.length; i++) { yield { i, ...stellung(zeit) }; if (i < moves.length) spieleVor(moves[i]); }
+  const w = [], best = [];
+  for (let i = 0; i <= moves.length; i++) { const x = stellung(zeit); w.push(x.wert); best.push(x.best); if (i < moves.length) { yield { i, ...x }; spieleVor(moves[i]); } else yield { i, ...x, linien: linien(moves, w, best, fen) }; }
+}
+// Zu jedem Fehler: wie der Gegner ihn ausnutzt (schlecht) und wie es nach dem besseren Zug weitergeht (gut)
+function linien(moves, w, best, fen) {
+  const r = {}, weiter = (vor, l, n) => { lade(fen); vor.forEach(spieleVor); l.forEach(spieleVor); while (l.length < n) { const x = stellung(40).best; if (!x) break; l.push(x); spieleVor(x); } return l; };
+  for (const f of auswerten(w, best, moves).fehler) { const vor = moves.slice(0, f.zug); r[f.zug] = { schlecht: weiter([...vor, f.gespielt], best[f.zug + 1] ? [best[f.zug + 1]] : [], 7), gut: weiter(vor, [f.besser], 5) }; }
+  return r;
 }
 // Trainer: Stellung vor und nach einem geplanten Zug
 export function pruefe(moves, zug, fen, zeit = 350) {

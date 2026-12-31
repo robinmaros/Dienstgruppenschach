@@ -108,6 +108,24 @@ const BLAU = {
 };
 // Materialfiguren: klassische Form, flächig mit Material gefüllt (tools/figuren2d.js)
 const bild = n => new URL(`../bilder/figuren/${n}.webp`, import.meta.url).href;
+// ---------- Flughafen: Umriss bleibt immer der klassische, das Thema steckt in Farben und Details ----------
+const jet = (x, y, g, f, s, w = 1, d = 0) => `<path transform="translate(${x} ${y}) rotate(${d}) scale(${g})" d="M0 -8Q1.7 -6.4 1.7 -2.6L8.6 2V4.2L1.7 2.4L1.3 5.6L3.6 7.4V8.8L0 7.9L-3.6 8.8V7.4L-1.3 5.6L-1.7 2.4L-8.6 4.2V2L-1.7 -2.6Q-1.7 -6.4 0 -8Z" fill="${f}" stroke="${s}" stroke-width="${w / g}" stroke-linejoin="round"/>`;
+const fuss = c => p('M10.4 31.6H29.6L31.6 34.4V37.4H8.4V34.4Z', c.a, c.s, 1.3) + p('M9 34.6H31', 'none', c.x, 1.8);
+const FLUG = {
+  // König: Krone mit Flugzeug statt Kreuz
+  k: c => p('M20 16V9', 'none', c.s, 2) + jet(20, 7.6, .84, c.x, c.s, 1.2) + p('M11 31.6L8 24.4Q4.6 16.6 12 15.4Q17.4 15 20 20.4Q22.6 15 28 15.4Q35.4 16.6 32 24.4L29 31.6Z', c.a, c.s, 1.3) + p('M20 20.4V27.6', 'none', c.s, 1.2) + p('M9.6 27.4Q20 23.6 30.4 27.4L29 31.6H11Z', c.a2, c.s, 1.1) + p('M13 29.4H27', 'none', c.x, 1.3) + fuss(c),
+  // Dame: Zackenkrone mit Landelichtern
+  q: c => p('M10.6 31.6L6 14.4L12.6 21.4L13 9.6L18 20L20 7.6L22 20L27 9.6L27.4 21.4L34 14.4L29.4 31.6Z', c.a, c.s, 1.3) + p('M9.8 27.6Q20 24 30.2 27.6L29.4 31.6H10.6Z', c.a2, c.s, 1.1) + p('M12.6 29.7H27.4', 'none', c.x, 1.3) + [[6, 12.6], [13, 7.8], [20, 5.8], [27, 7.8], [34, 12.6]].map(([x, y], i) => o(x, y, 2.3, i % 2 ? c.l : c.x, c.s, 1.1)).join('') + fuss(c),
+  // Turm: Zinnenturm mit der Glaskanzel des Towers
+  r: c => p('M13 31.6L14 20H26L27 31.6Z', c.a, c.s, 1.3) + p('M18 31.6V26.4Q20 24.4 22 26.4V31.6Z', c.a2, c.s, .9) + p('M10 12.6H30L27.4 20H12.6Z', c.gl, c.s, 1.3) + p('M16 12.8L17 19.8M24 12.8L23 19.8', 'none', c.s, 1) + p('M12 14.6L14 18', 'none', '#fff', 1) + p('M8.6 5.4H13.6V8.4H17.4V5.4H22.6V8.4H26.4V5.4H31.4V12.8H8.6Z', c.a, c.s, 1.3) + p('M9.4 10.8H30.6', 'none', c.x, 1.5) + fuss(c),
+  // Läufer: Bischofsmütze mit Schlitz, darunter Schwinge und Kragen
+  b: c => o(20, 5.6, 2.3, c.x, c.s, 1.1) + p('M20 7.6Q30.6 14.6 28 21.4Q26.6 24.6 23.6 25.4H16.4Q13.4 24.6 12 21.4Q9.4 14.6 20 7.6Z', c.a, c.s, 1.3) + p('M24.8 9.8L19.4 16.6', 'none', c.s, 2.2) + p('M20 20.8L11.6 19.2Q13 22.4 17.4 22.8L20 24L22.6 22.8Q27 22.4 28.4 19.2Z', c.x, c.s, .7) + p('M14 25.4H26V28.2H14Z', c.a2, c.s, 1.1) + p('M16.6 28.2H23.4L25 31.6H15Z', c.a, c.s, 1.1) + fuss(c),
+  // Springer: Pferdekopf mit Fliegerbrille und Funk
+  n: c => springer({ a: c.a, s: c.s }) + p('M12.4 13.8Q16 9.6 19.4 12.4Q20.4 15.6 17 17Q13.6 17.6 12.4 13.8Z', c.gl, c.s, 1.1) + p('M19.4 13L29 15.6', 'none', c.s, 3) + p('M19.6 13L28.6 15.5', 'none', c.x, 1.6) + p('M14.2 13.6L16.2 12.2', 'none', '#fff', .9) + p('M12.6 33.2H31.4', 'none', c.x, 1.8),
+  // Bauer: runder Kopf mit Gehörschutz, Warnweste
+  p: c => p('M11.6 31.6Q12.6 22.6 17 20.4H23Q27.4 22.6 28.4 31.6Z', c.x, c.s, 1.3) + p('M12.2 28.2H27.8M16.6 21L17.4 31M23.4 21L22.6 31', 'none', c.str, 1.5) + o(20, 14.6, 6.4, c.a, c.s, 1.3) + p('M13.6 13.4Q14 7 20 7Q26 7 26.4 13.4', 'none', c.s, 2.2) + p('M12 12.4H15V17.4H12ZM25 12.4H28V17.4H25Z', c.l, c.s, 1) + fuss(c),
+};
+
 export const SAETZE = {
   klassisch: { name: 'Klassisch' },
   holz: { name: 'Holz', bild: true },
@@ -120,6 +138,7 @@ export const SAETZE = {
   wald: { name: 'Waldgeister', form: WALD, w: { a: '#f4ead2', d: '#c9b48a', s: '#4b3b26', g: '#6fae4a', l: '#fffaf0', x: '#d95b43', haar: '#8a5a34' }, b: { a: '#5c6b78', d: '#3f4b57', s: '#1a2028', g: '#4f8f6a', l: '#c9d3d6', x: '#35507f', haar: '#23222e' } },
   klinge: { name: 'Klingen und Dämonen', form: KLINGE, w: { a: '#fbf3e4', d: '#cfc2ae', s: '#1d1a26', x: '#2f8fd6', licht: '#bfeaff' }, b: { a: '#9c2f45', d: '#4a1626', s: '#14080e', x: '#5a2048', licht: '#ff7a2e' } },
   blaulicht: { name: 'Blaulicht', form: BLAU, w: { a: '#ffffff', a2: '#2360b8', d: '#c5cdd8', s: '#0f1a2c', x: '#2f8bff' }, b: { a: '#4a4056', d: '#2a2430', s: '#0b080f', x: '#d3263c' } },
+  flughafen: { name: 'Flughafen', form: FLUG, w: { a: '#ffffff', a2: '#cfe3f3', s: '#12263a', x: '#ffc400', l: '#2f9be8', gl: '#9ad4f7', str: '#ffffff' }, b: { a: '#2c3946', a2: '#46586a', s: '#070c12', x: '#ff6a1a', l: '#e23b3b', gl: '#6fb4d8', str: '#ffe3cf' } },
   anime: { name: 'Kawaii', form: ANIME, w: { a: '#fffaf2', d: '#ffd3df', s: '#7a4a62', g: '#ffcf3f', l: '#ffffff', x: '#ff86a8', auge: '#4a2b6b' }, b: { a: '#5b4a9c', d: '#3c2f74', s: '#1d1440', g: '#ffcf3f', l: '#a596ea', x: '#28bccb', auge: '#1b1a4a' } },
 };
 // Alle zwölf Figuren eines Satzes als <symbol>; v ist ein Vorsatz für die Kennungen

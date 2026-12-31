@@ -22,6 +22,7 @@ import * as Ch from './chat.js';
 import { auszug } from './konto.js';
 import { figurBild } from './figuren.js';
 import { auswerten, inWorten, chance } from './analyse.js';
+import { erklaere, inWort } from './warum.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -413,7 +414,8 @@ const akt = {
     const auf = schonOffen(p); if (auf) return toast(...auf);
     tu({ ['offers/' + neueId()]: { from: ich, to: p, col: g.w === ich ? 'b' : 'w', tc: g.tc, inc: g.inc, ts: store.TS, ...(g.modus ? { modus: g.modus } : {}), ...(g.modus === 'vorgabe' ? vorgabeAus(g) : {}) } }, `Revanche an ${name(p)} gesendet.`).then(ok => ok && sag('ruf', p, 'Revanche', `${name(ich)} fordert dich noch einmal heraus.`, 'spielen', 'ruf'));
   },
-  ply(n) { const p = partie(hole(offen)).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
+  film(a) { filmStart(a); }, filmaus() { filmAus(); spielBild(); },
+  ply(n) { filmAus(); const p = partie(hole(offen)).zuege.length; n = Math.max(0, Math.min(p, +n)); ply = n === p ? null : n; spielBild(); },
   drehen() { drehung = !drehung; spielBild(); },
   async pgn() {
     const g = hole(offen), c = new Chess(g.fen || undefined); for (const z of partie(g).zuege) c.move(z.san);
@@ -1011,7 +1013,7 @@ function analyseStart(id) {
     if (auftrag !== denkId) return; a.werte[x.i] = x.wert; a.beste[x.i] = x.best;
     if (x.i === n) {
       a.fertig = auswerten(a.werte, a.beste, zuege, g.res); denker?.terminate?.(); denker = null;
-      for (const f of a.fertig.fehler) { f.san = deutsch(P.zuege[f.zug].san); const c = new Chess(P.fens[f.zug]); f.sanBesser = deutsch(c.move({ from: f.besser.slice(0, 2), to: f.besser.slice(2, 4), promotion: f.besser[4] }).san); }
+      for (const f of a.fertig.fehler) { f.san = deutsch(P.zuege[f.zug].san); const c = new Chess(P.fens[f.zug]); f.sanBesser = deutsch(c.move({ from: f.besser.slice(0, 2), to: f.besser.slice(2, 4), promotion: f.besser[4] }).san); const l = x.linien?.[f.zug]; f.linie = { schlecht: [f.gespielt, ...(l?.schlecht || [])], gut: l?.gut || [f.besser] }; try { f.warum = erklaere(P.fens[f.zug], f, l?.schlecht, l?.gut); } catch (e) { console.warn(e); } }
       if (offen === id && a.fertig.entscheidend) ply = a.fertig.entscheidend.zug;
     }
     if (offen === id) x.i === n ? spielBild() : analyseBild(g);
@@ -1021,14 +1023,29 @@ function analyseStart(id) {
   try { denker = new Worker(new URL('bot.js', import.meta.url), { type: 'module' }); denker.onmessage = e => nimm(e.data); denker.onerror = () => { denker = null; selbst(); }; denker.postMessage({ id: auftrag, moves: zuege, fen: g.fen || undefined, analyse: true }); } catch { selbst(); }
   spielBild();
 }
+// Zugfolge zu einem Fehler auf dem Brett vorspielen: film = { id, zug, art, fens, zuege, j }
+let film = null, filmUhr = null;
+const filmAus = () => { clearTimeout(filmUhr); film = null; };
+function filmStart(art) {
+  const g = hole(offen), P = partie(g), y = analysen.get(aKey(g))?.fertig?.fehler.find(x => x.zug === ply); if (!y?.linie) return;
+  const c = new Chess(P.fens[y.zug]), fens = [c.fen()], zuege = [];
+  for (const z of y.linie[art].slice(0, 5)) { try { zuege.push(c.move({ from: z.slice(0, 2), to: z.slice(2, 4), promotion: z[4] })); fens.push(c.fen()); } catch { break; } }
+  filmAus(); film = { id: offen, zug: y.zug, art, fens, zuege, j: 0 }; const takt = () => { if (!film || film.id !== offen || !$('#spiel') || film.j >= film.zuege.length) return; film.j++; spielBild(); filmUhr = setTimeout(takt, 1900); };
+  spielBild(); filmUhr = setTimeout(takt, 700);
+}
 const zugNr = i => `${(i >> 1) + 1}${i % 2 ? '…' : '.'}`;
+const filmTeil = y => {
+  if (!y.linie) return ''; const f = film?.zug === y.zug && film.id === offen ? film : null, m = f?.j ? f.zuege[f.j - 1] : null;
+  return `<div class="reihe links">${['schlecht', 'gut'].map(a => `<button class="b" data-a="film" data-v="${a}" aria-pressed="${f?.art === a}">▶&#xFE0E; ${a === 'gut' ? 'Besser' : 'Gespielt'}</button>`).join('')}${f ? '<button class="b" data-a="filmaus">Zurück</button>' : ''}</div>
+    ${f ? `<p class="filmtext" aria-live="polite">${f.art === 'gut' ? 'Mit dem besseren Zug' : 'So ging es schief'}: <b>${m ? `${m.color === 'w' ? 'Weiß' : 'Schwarz'}: ${esc(inWort(m))}${m.san.includes('#') ? ', matt' : m.san.includes('+') ? ', Schach' : ''}` : 'Ausgangsstellung'}</b></p>` : '<p class="klein">Tippe auf ▶&#xFE0E;, dann zeigt das Brett, wie es weitergehen kann.</p>'}`;
+};
 function analyseBild(g) {
   const el = $('#analyse'), a = g.status === 'done' && analysen.get(aKey(g)); if (!el) return; $('#spiel').classList.toggle('pruefen', !!a);
   if (!a) return void (el.innerHTML = '');
   if (!a.fertig) return void (el.innerHTML = `<p>Der Bot prüft jeden Zug …</p><progress max="${a.n + 1}" value="${a.werte.length}"></progress>`);
   const { fehler, entscheidend: x, kurve: k } = a.fertig, i = ply ?? a.n, wer_ = f => nm(g[f]), zahl = (f, art) => fehler.filter(y => y.f === f && y.art === art).length;
   const jetzt = fehler.find(y => y.zug === i), pkt = k.map((v, j) => `${(j / a.n * 300).toFixed(1)},${(60 - v * 60).toFixed(1)}`).join(' ');
-  const karte = (y, titel) => `<div class="fehlerkarte"><b>${titel}</b><p>${wer_(y.f)} spielte <span class="schlecht">${zugNr(y.zug)} ${esc(y.san)}</span>. Besser war <span class="gut">${esc(y.sanBesser)}</span>.</p><p class="klein">Vorher: ${inWorten(y.vorher)}. Danach: ${inWorten(y.nachher)}.</p></div>`;
+  const karte = (y, titel) => `<div class="fehlerkarte"><b>${titel}</b><p>${wer_(y.f)} spielte <span class="schlecht">${zugNr(y.zug)} ${esc(y.san)}</span>. Besser war <span class="gut">${esc(y.sanBesser)}</span>.</p><p class="klein">Vorher: ${inWorten(y.vorher)}. Danach: ${inWorten(y.nachher)}.</p>${filmTeil(y)}${y.warum ? `<h3>Warum war das schlecht?</h3><p>${esc(y.warum.schlecht)}</p><h3>Warum ist ${esc(y.sanBesser)} besser?</h3><p>${esc(y.warum.gut)}</p>${y.warum.merke ? `<p class="merke"><b>Merke:</b> ${esc(y.warum.merke)}</p>` : ''}` : ''}</div>`;
   const war = el.querySelector('.chips')?.scrollLeft || 0;
   el.innerHTML = `${fehler.length ? `<div class="chips">${fehler.map(y => `<button data-a="ply" data-v="${y.zug}" aria-pressed="${y.zug === i}" title="${y.art}">${zugNr(y.zug)} ${esc(y.san)}${y.zeichen}</button>`).join('')}</div>` : ''}
     <div class="hinweis" aria-live="polite">${jetzt ? karte(jetzt, jetzt === x ? 'Der entscheidende Fehler' : jetzt.art === 'Ungenau' ? 'Ungenauer Zug' : jetzt.art) : x ? `<button class="b breit" data-a="ply" data-v="${x.zug}">Entscheidenden Fehler zeigen</button>` : `<p>${g.res === '1/2-1/2' ? 'Ausgeglichene Partie, niemand hat grob gepatzt.' : 'Kein grober Fehler. Die Partie ist langsam gekippt.'}</p>`}</div>
@@ -1234,7 +1251,9 @@ function spielBild() {
   const a = !live && analysen.get(aKey(g))?.fertig, fehlerBei = Object.fromEntries((a?.fehler || []).map(x => [x.zug, x.zeichen])), hierF = a?.fehler?.find(x => x.zug === i);
   $('#oben').innerHTML = leiste(oben); $('#unten').innerHTML = leiste(unten);
   const vs = vorschlagJetzt(id, g), rat = vs ? vs.z.from + vs.z.to : live && i === n && tipp?.id === id && tipp.n === g.n && tipp.zug;
-  setBrett({ dia: { w: an(g.w).dia, b: an(g.b).dia }, gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, matt: !seh && c.isCheckmate() && `${name(c.turn() === 'w' ? g.b : g.w)} gewinnt`, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
+  const fi = film?.id === id && a ? film : null;
+  if (fi) { const c = new Chess(fi.fens[fi.j]), m = fi.zuege[fi.j - 1]; setBrett({ fen: fi.fens[fi.j], flip: unten === 'b', letzter: m ? [m.from, m.to] : null, still: !fi.j, matt: false, pfeile: null, schach: c.isCheck() ? c.turn() + 'k' : null, zuege: [] }); }
+  else setBrett({ dia: { w: an(g.w).dia, b: an(g.b).dia }, gold: Ta.goldFelder(P.fens[0], P.zuege.slice(0, i), { w: an(g.w).gold, b: an(g.b).gold }), fen: zeigFen, sicht: seh, huegel: g.modus === 'huegel' ? Mo.HUEGEL : null, flip: unten === 'b', letzter, still: ply != null, ende: !live && g.why === 'matt' && !g.art, matt: !seh && c.isCheckmate() && `${name(c.turn() === 'w' ? g.b : g.w)} gewinnt`, pfeile: rat ? [[rat.slice(0, 2), rat.slice(2, 4), 'gut']] : hierF ? [[hierF.gespielt.slice(0, 2), hierF.gespielt.slice(2, 4), 'schlecht'], [hierF.besser.slice(0, 2), hierF.besser.slice(2, 4), 'gut']] : null,
     schach: c.isCheck() && (!seh || c.turn() === meine_) ? c.turn() + 'k' : null, zuege: live && g.turn === ich && P.ok && i === n ? P.c.moves({ verbose: true }) : [] });
   let status = '';
   if (!P.ok) status = '<b>Ungültiger Zug in dieser Partie</b> Bitte beim Verwalter melden.';
@@ -1466,7 +1485,7 @@ function render() {
   if (gebannt()) { offen = null; ansicht = ''; if (dlg.open) dlg.close(); app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Du bist gebannt</h1><p>Du kannst gerade nicht mitspielen. Wende dich an den Verwalter, wenn das ein Versehen ist.</p><button class="b breit" data-a="abmelden">Abmelden</button></div></div>`; return; }
   const h = decodeURIComponent(location.hash.slice(1)) || 'spielen', m = h.match(/^(spiel|spieler)-(.+)$/);
   const neu = h !== ansicht; ansicht = h;
-  if (neu) { ply = null; drehung = false; mehr = 40; }
+  if (neu) { filmAus(); ply = null; drehung = false; mehr = 40; }
   if (m?.[1] === 'spiel') {
     const war = offen; offen = letztesSpiel = m[2]; const g = hole(offen);
     if (g && g.kind !== 'real' && war === offen && $('#spiel')) { $('#kopf').innerHTML = kopf(); schau(); return spielBild(); }

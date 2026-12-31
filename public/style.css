@@ -306,3 +306,4 @@ textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;font:400 
 .stand{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:0 8px 6px 48px}.stand small{grid-column:1/-1;color:var(--leise);overflow-wrap:anywhere}.balk{height:10px;border-radius:5px;background:var(--linie);overflow:hidden}.balk i{display:block;height:100%;background:var(--link)}
 .umfrage .nurich{font-weight:600}
 .umfrage>.reihe{margin-top:12px}.ruf .reihe a[href="#abstimmung"]{padding-inline:16px;flex:none}
+#analyse .fehlerkarte h3{margin:12px 0 2px;font-size:18px}.fehlerkarte .merke{border-radius:8px;padding:10px 12px;margin:12px 0!important;background:var(--bg);color:var(--ink)}#analyse .fehlerkarte .reihe{margin:8px 0;gap:8px;flex-wrap:nowrap}#analyse .fehlerkarte .reihe [aria-pressed=true]{background:var(--gr);color:#fff}#analyse .fehlerkarte .reihe .b{margin:0;flex:1;padding-inline:8px;white-space:nowrap}
