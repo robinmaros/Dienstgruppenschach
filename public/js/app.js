@@ -744,6 +744,8 @@ function chatBild(raum, gleich) {
   chatGelesen(raum);
 }
 let chatZeit = 0;
+// Das Feld behält beim Antippen der Knöpfe den Fokus. Sonst taucht die untere Leiste wieder auf und der Knopf rutscht unter dem Finger weg
+document.addEventListener('mousedown', e => { if (e.target.closest?.('.chatf button')) e.preventDefault(); });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('.chatf'); if (!f) return; e.preventDefault();
   const t = Ch.sauber(f.t.value), raum = f.dataset.raum; if (!t || !ich) return;
