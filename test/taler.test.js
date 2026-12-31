@@ -8,7 +8,7 @@ import { SAISONBILDER } from '../public/js/saisonbilder.js';
 import { auszug } from '../public/js/konto.js';
 import { erfolgsstand } from '../public/js/ehren.js';
 import { pass } from '../public/js/pass.js';
-import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, GOLD, goldFelder, goldZahl, rueckgabe, BILDER, KOPF_FRIST } from '../public/js/taler.js';
+import { konto, kopfgelder, wetten, quote, wettbar, traegt, geschenke, gaben, heuteFrei, besitzt, NUR_GABE, REGALE, TROST, trost, GOLD, goldFelder, goldZahl, rueckgabe, BILDER, KOPF_FRIST, verliehen } from '../public/js/taler.js';
 
 const T = Date.UTC(2026, 0, 5, 9), H = 36e5, g = (w, b, res, end, x = {}) => ({ kind: 'online', status: 'done', w, b, res, end, n: 30, ...x });
 const rechne = (p, players, games, jetzt = T + 2 * H, hat = [], pokale = 0) => { const W = berechne(games); return konto(p, { players, games, W, L: leiter(W, jetzt), hat, pokale, jetzt }); };
@@ -105,4 +105,10 @@ test('Kontoauszug: Summe ist das Guthaben, Erfolge stehen am Tag, an dem sie kam
     assert.equal(l[0].stand, k.summe - k.aus, p); assert.equal(l.reduce((a, x) => a + x.n, 0), k.summe - k.aus); assert.ok(l.every((x, i) => Number.isFinite(x.ts) && (!i || x.ts <= l[i - 1].ts)));
     if (p === 'a') { assert.ok(c.pass.taler > 0); assert.equal(l.find(x => x.was === 'Die erste gewertete Partie gespielt' || x.was === 'Eröffnung').ts, games.g00.end); assert.deepEqual(new Set(l.map(x => x.art)).size >= 13, true); }
   }
+});
+
+test('Titel vom Verwalter: nur er kann sie verleihen', () => {
+  const t = NUR => ({ kauf: { [NUR]: 5 } }), players = P({ a: { name: 'A', taler: { ...t('titel-beta'), gabe: { x: { an: 'b', ware: 'titel-beta', ts: 5 } }, verleih: { y: { an: 'b', ware: 'titel-beta', ts: 5 } } } }, c: { name: 'C', taler: { verleih: { z: { an: 'b', ware: 'titel-jaeger', grund: 'Danke', ts: 6 }, k: { an: 'b', ware: 'titel-endgegner', ts: 6 } } } } });
+  assert.equal(besitzt(players.a.taler, 'titel', 'beta', new Set()), false); assert.equal(gaben(players).length, 0);
+  assert.deepEqual(verliehen(players, 'c').map(x => [x.an, x.ware, x.grund]), [['b', 'titel-jaeger', 'Danke']]); assert.equal(besitzt({}, 'titel', 'jaeger', new Set(['titel-jaeger'])), true); assert.deepEqual(verliehen({}, null), []);
 });

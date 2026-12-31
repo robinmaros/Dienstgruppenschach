@@ -55,7 +55,8 @@ const gaben = () => gabenC ??= (l => {
 // Der Dienstpass wird für andere nur berechnet, wenn sie etwas daraus tragen oder beschenkt werden sollen
 let passC = {};
 const passVon = p => passC[p] ??= Ps.pass(p, { W, t: S.players[p]?.taler, jetzt: store.now() });
-const warenVon = (p, mitPass) => mitPass ? new Set([...gaben().waren[p] || [], ...passVon(p).waren]) : gaben().waren[p];
+const verliehen = p => Ta.verliehen(S.players, S.admin).filter(x => x.an === p).map(x => x.ware);
+const warenVon = (p, mitPass) => mitPass ? new Set([...gaben().waren[p] || [], ...verliehen(p), ...passVon(p).waren]) : new Set([...gaben().waren[p] || [], ...verliehen(p)]);
 const an = p => { const t = S.players[p]?.taler; return Ta.traegt(t, warenVon(p, ['bild', 'rahmen', 'titel'].some(r => Ps.istSaison(`${r}-${t?.an?.[r]}`)))); };
 const hatWare = (p, r, k) => Ta.besitzt(S.players[p]?.taler, r, k, warenVon(p, Ps.istSaison(`${r}-${k}`)));
 function bildVon(t, p, klasse = '', punkt_ = false) {
@@ -313,6 +314,12 @@ const frage = (text, ja, gefahr) => new Promise(r => {
   let ok = false; $('#ja').onclick = () => { ok = true; dlg.close(); };
   dlg.addEventListener('close', () => r(ok), { once: true });
 });
+// Betrag auf den Taler genau: Schnellwahl und Feld mit Minus und Plus
+const betrag = (max, vor) => `<div class="betragf"><button type="button" class="b" data-d="-1" aria-label="Einen weniger">−</button><input name="n" type="number" inputmode="numeric" min="1" max="${max}" step="1" required value="${Math.min(max, vor)}" aria-label="Taler"><button type="button" class="b" data-d="1" aria-label="Einen mehr">+</button></div><div class="chips schnell">${[1, 5, 10, 25, 50, 100, 200].filter(n => n < max).slice(-5).concat(max).map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}</div>`;
+dlg.addEventListener('click', e => {
+  const b = e.target.closest('.betragf [data-d], .schnell [data-n]'); if (!b) return; const f = dlg.querySelector('[name=n]');
+  f.value = Math.max(+f.min, Math.min(+f.max, b.dataset.n ? +b.dataset.n : (Math.floor(+f.value) || 0) + +b.dataset.d)); f.dispatchEvent(new Event('change', { bubbles: true }));
+});
 const wahl = (n, liste, wert) => `<div class="seg">${liste.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}"${String(v) === String(wert) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 const gegnerWahl = (p, alle) => `<label class="feld">Gegner<select name="p" id="f-gegner" required>${alle ? '<option value="*">Alle – wer zuerst annimmt</option>' : p ? '' : '<option value="">Bitte wählen</option>'}${aktive().filter(x => x !== ich).map(x => `<option value="${esc(x)}"${x === p ? ' selected' : ''}>${nm(x)} (${platz(x) ? `Platz ${platz(x)}, ` : ''}${elo(x)})${online(x) ? ' · online' : ''}</option>`).join('')}</select></label>`;
 
@@ -486,15 +493,15 @@ const akt = {
   // Taler
   regal(k) { regal = k; render(); },
   ware(w) {
-    const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), zuFrueh = !Ps.kaeuflich(w, store.now()), fehlt = zuFrueh ? 1 : preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n, ab = Ta.TROST[w];
+    const [r, k] = wareTeil(w), nur = Ta.NUR_GABE.has(w), [n, preis] = Ta.REGALE[r][1][k], da = hatWare(ich, r, k), auf = da && aktiv(r, k), zuFrueh = !Ps.kaeuflich(w, store.now()), fehlt = zuFrueh ? 1 : preis - konto().stand, titel_ = r === 'titel' ? `Titel „${n}“` : n, ab = Ta.TROST[w], vw = Ta.NUR_ADMIN.has(w);
     if (ab && !da) { const f = ab - (W.stats[ich]?.n || 0); return toast(`Trostpreis: gibt es nach ${ab} Niederlagen. Dir ${f === 1 ? 'fehlt noch 1' : `fehlen noch ${f}`}.`); }
     const anlegen = neu => ({ [`players/${ich}/taler/${r === 'gold' ? `an/gold/${k}` : `an/${r}`}`]: r === 'gold' ? neu : neu ? k : null }), sehen = r === 'emoji' ? `<button type="button" class="b breit${da ? ' voll' : ''}" data-a="abspielen" data-v="${Ta.EMOJI[k][2]}">Auftritt ansehen</button>` : '', zur = r === 'gold' && da ? Ta.rueckgabe(S.players[ich]?.taler, k) : null, satz = zur && zur.length === 6;
-    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : r === 'emoji' ? '<p>Zum Verschicken in deinen Partien und im Chat. Bei den anderen läuft dann der Auftritt.</p>' : r === 'extra' ? `<p>${Ta.EXTRAS[k][2]}</p>` : ''}<p>${zuFrueh ? `Aus dem Dienstpass „${Ps.themaVon(w).name}“.${da ? '' : ' Nach der Saison gibt es das auch im Laden.'}` : ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
-      ${sehen}${da && sehen ? '' : da ? `<button type="button" class="b voll breit" id="anlegen">${auf ? 'Ablegen' : 'Anlegen'}</button>` : fehlt > 0 || nur ? '' : '<button type="button" class="b voll breit" id="kauf">Für mich kaufen</button>'}${fehlt > 0 || ab ? '' : `<button type="button" class="b breit${nur && !da ? ' voll' : ''}" id="gabe">${r === 'orden' ? 'Orden verleihen' : 'Als Geschenk kaufen'}</button>`}${zur ? `<button type="button" class="b breit" id="zurueck">${satz ? 'Ganzen Satz zurückgeben' : 'Zurückgeben'} für ${Ta.zurueckWert(zur)} Taler</button>` : ''}</div>`);
+    zeigeDlg(`<div class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_}</h2>${r === 'orden' ? `<p>${Ta.ORDEN[k][3]}.</p>` : r === 'emoji' ? '<p>Zum Verschicken in deinen Partien und im Chat. Bei den anderen läuft dann der Auftritt.</p>' : r === 'extra' ? `<p>${Ta.EXTRAS[k][2]}</p>` : ''}<p>${vw ? 'Vom Verwalter verliehen, kaufen kann ihn niemand.' : zuFrueh ? `Aus dem Dienstpass „${Ps.themaVon(w).name}“.${da ? '' : ' Nach der Saison gibt es das auch im Laden.'}` : ab ? `Dein Trostpreis nach ${ab} Niederlagen.` : `${nur ? 'Das kann man nur verschenken. ' : da ? 'Gehört dir schon. ' : ''}Kostet ${taler(preis)}${fehlt > 0 ? `. ${da || nur ? 'Zum Verschenken fehlen' : 'Dir fehlen'} noch ${taler(fehlt)}.` : `, du hast ${taler(konto().stand)}.`}`}</p>
+      ${sehen}${da && sehen ? '' : da ? `<button type="button" class="b voll breit" id="anlegen">${auf ? 'Ablegen' : 'Anlegen'}</button>` : fehlt > 0 || nur || vw ? '' : '<button type="button" class="b voll breit" id="kauf">Für mich kaufen</button>'}${fehlt > 0 || ab || vw ? '' : `<button type="button" class="b breit${nur && !da ? ' voll' : ''}" id="gabe">${r === 'orden' ? 'Orden verleihen' : 'Als Geschenk kaufen'}</button>`}${zur ? `<button type="button" class="b breit" id="zurueck">${satz ? 'Ganzen Satz zurückgeben' : 'Zurückgeben'} für ${Ta.zurueckWert(zur)} Taler</button>` : ''}</div>`);
     if (zur) $('#zurueck').onclick = () => rueck(zur);
     if (da && !sehen) $('#anlegen').onclick = () => { dlg.close(); tu(anlegen(!auf)); };
-    else if (!da && fehlt <= 0 && !nur) $('#kauf').onclick = async () => { dlg.close(); if (preis > konto().stand || hatWare(ich, r, k)) return; if (await tu({ [`players/${ich}/taler/kauf/${r}-${k}`]: store.TS, ...(sehen ? {} : anlegen(true)) }, `${r === 'titel' ? `„${n}“` : n} gehört dir.`)) { ton(988, 1319); navigator.vibrate?.(60); } };
-    if (fehlt <= 0 && !ab) $('#gabe').onclick = () => {
+    else if (!da && fehlt <= 0 && !nur && !vw) $('#kauf').onclick = async () => { dlg.close(); if (preis > konto().stand || hatWare(ich, r, k)) return; if (await tu({ [`players/${ich}/taler/kauf/${r}-${k}`]: store.TS, ...(sehen ? {} : anlegen(true)) }, `${r === 'titel' ? `„${n}“` : n} gehört dir.`)) { ton(988, 1319); navigator.vibrate?.(60); } };
+    if (fehlt <= 0 && !ab && !vw) $('#gabe').onclick = () => {
       const leute = aktive().filter(p => p !== ich && !hatWare(p, r, k)); if (!leute.length) return toast('Das haben schon alle.');
       zeigeDlg(`<form class="kaufen"><div class="vorschau">${probeBild(r, k)}</div><h2>${titel_} ${r === 'orden' ? 'verleihen' : 'verschenken'}</h2><label class="feld">Für wen?<select name="p" required><option value="">Bitte wählen</option>${leute.map(p => `<option value="${esc(p)}">${nm(p)}</option>`).join('')}</select></label><label class="feld">Nachricht, wenn du magst<input name="g" maxlength="60" autocomplete="off" placeholder="Danke fürs Einspringen"></label><button class="b voll breit">Für ${preis} Taler ${r === 'orden' ? 'verleihen' : 'verschenken'}</button></form>`);
       dlg.querySelector('form').onsubmit = async e => {
@@ -506,20 +513,20 @@ const akt = {
   },
   // Aus eigener Tasche
   gabe(p) {
-    const st = konto().stand, frei = Ta.heuteFrei(gaben().l, ich, store.now()), stufen = [5, 10, 25, 50, 100].filter(n => n <= Math.min(st, frei));
-    if (!stufen.length) return st < 5 ? toast('Dafür brauchst du mindestens 5 Taler.', 'Zum Laden', () => location.hash = 'laden') : toast(`Mehr als ${Ta.GABE_AM_TAG} Taler am Tag kannst du nicht verschenken.`);
-    zeigeDlg(`<form><h2>${nm(p)} Taler schenken</h2><fieldset><legend>Wie viel? Du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><label class="feld">Nachricht, wenn du magst<input name="g" maxlength="60" autocomplete="off" placeholder="Danke fürs Einspringen"></label><p class="klein">Die Taler kommen von deinem Guthaben. Zurücknehmen geht nicht. Heute kannst du noch ${frei} verschenken.</p><button class="b voll breit">Schenken</button></form>`);
+    const st = konto().stand, frei = Ta.heuteFrei(gaben().l, ich, store.now()), max = Math.min(st, frei);
+    if (max < 1) return st < 1 ? toast('Du hast gerade keine Taler.', 'Zum Laden', () => location.hash = 'laden') : toast(`Mehr als ${Ta.GABE_AM_TAG} Taler am Tag kannst du nicht verschenken.`);
+    zeigeDlg(`<form><h2>${nm(p)} Taler schenken</h2><fieldset><legend>Wie viel? Du hast ${taler(st)}</legend>${betrag(max, 10)}</fieldset><label class="feld">Nachricht, wenn du magst<input name="g" maxlength="60" autocomplete="off" placeholder="Danke fürs Einspringen"></label><p class="klein">Die Taler kommen von deinem Guthaben. Zurücknehmen geht nicht. Heute kannst du noch ${frei} verschenken.</p><button class="b voll breit">Schenken</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
-      e.preventDefault(); const d = new FormData(e.target), n = +d.get('n'), grund = d.get('g').trim(); dlg.close(); if (!(n > 0) || n > konto().stand || n > Ta.heuteFrei(gaben().l, ich, store.now())) return;
+      e.preventDefault(); const d = new FormData(e.target), n = Math.floor(+d.get('n')), grund = d.get('g').trim(); dlg.close(); if (!(n > 0) || n > konto().stand || n > Ta.heuteFrei(gaben().l, ich, store.now())) return;
       if (await tu({ [`players/${ich}/taler/gabe/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag('gabe', p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler${grund ? `: ${grund}` : ''}`, 'laden', 'geschenk');
     };
   },
   kopfgeld(p) {
-    const st = konto().stand, stufen = [10, 25, 50, 100, 200].filter(n => n >= Ta.KOPF_MIN && n <= Math.min(st, Ta.KOPF_MAX));
-    if (!stufen.length) return toast(`Dafür brauchst du mindestens ${Ta.KOPF_MIN} Taler.`, 'Zum Laden', () => location.hash = 'laden');
-    zeigeDlg(`<form><h2>Kopfgeld auf ${nm(p)}</h2><p>Wer ${nm(p)} als Nächstes in einer gewerteten Partie schlägt, kassiert. Nur du selbst nicht.</p><fieldset><legend>Wie viel? Du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><p class="klein">Zurücknehmen geht nicht. Holt es in 30 Tagen niemand, bekommst du die Taler zurück. Alle sehen das Kopfgeld, aber nicht, von wem es ist.</p><button class="b voll breit">Aussetzen</button></form>`);
+    const st = konto().stand, max = Math.min(st, Ta.KOPF_MAX);
+    if (max < Ta.KOPF_MIN) return toast('Du hast gerade keine Taler.', 'Zum Laden', () => location.hash = 'laden');
+    zeigeDlg(`<form><h2>Kopfgeld auf ${nm(p)}</h2><p>Wer ${nm(p)} als Nächstes in einer gewerteten Partie schlägt, kassiert. Nur du selbst nicht.</p><fieldset><legend>Wie viel? Du hast ${taler(st)}</legend>${betrag(max, 25)}</fieldset><p class="klein">Höchstens ${Ta.KOPF_MAX} auf einmal. Zurücknehmen geht nicht. Holt es in 30 Tagen niemand, bekommst du die Taler zurück. Alle sehen das Kopfgeld, aber nicht, von wem es ist.</p><button class="b voll breit">Aussetzen</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
-      e.preventDefault(); const n = +new FormData(e.target).get('n'); dlg.close(); if (!(n > 0) || n > konto().stand) return;
+      e.preventDefault(); const n = Math.floor(+new FormData(e.target).get('n')); dlg.close(); if (!(n > 0) || n > Math.min(konto().stand, Ta.KOPF_MAX)) return;
       if (await tu({ [`players/${ich}/taler/kopf/${neueId()}`]: { auf: p, n, ts: store.TS } })) { toast(`${n} Taler auf ${name(p)} ausgesetzt.`); sag('gabe', p, 'Kopfgeld', `Auf dich sind jetzt ${kopfAuf(p)} Taler ausgesetzt.`, 'spieler-' + p, 'kopf'); }
     };
   },
@@ -536,32 +543,40 @@ const akt = {
   },
   antworten(v) {
     const x = Me.meldungen(S.players).find(x => `${x.von}/${x.id}` === v); if (!x || S.admin !== ich) return;
-    zeigeDlg(`<form class="meldf"><h2>${Me.ART[x.art]} von ${nm(x.von)}</h2><p class="mtext">${esc(x.t)}</p><fieldset><legend>Was passiert damit?</legend>${wahl('st', Object.entries(Me.STAND), x.st || 'geplant')}</fieldset><label class="feld">Antwort, wenn du magst<textarea name="a" rows="3" maxlength="${Me.MAX}">${esc(x.a)}</textarea></label><button class="b voll breit">Speichern</button></form>`);
+    const marke = 'meldung-' + x.id, lohn = S.players[S.admin].taler?.geschenk?.[marke], tw = x.art === 'fehler' ? 'titel-jaeger' : 'titel-ideen', hatT = verliehen(x.von).includes(tw);
+    zeigeDlg(`<form class="meldf"><h2>${Me.ART[x.art]} von ${nm(x.von)}</h2><p class="mtext">${esc(x.t)}</p><fieldset><legend>Was passiert damit?</legend>${wahl('st', Object.entries(Me.STAND), x.st || 'geplant')}</fieldset><label class="feld">Antwort, wenn du magst<textarea name="a" rows="3" maxlength="${Me.MAX}">${esc(x.a)}</textarea></label>${x.von === ich ? '' : lohn ? `<p class="klein">Schon belohnt mit ${lohn.n} Talern.</p>` : `<fieldset><legend>Belohnung</legend>${wahl('lohn', [[0, 'Keine'], [25, '25'], [50, '50'], [100, '100']], 0)}</fieldset>${hatT ? '' : `<label class="haken"><input type="checkbox" name="titel"><span><b>Titel „${Ta.TITEL[wareTeil(tw)[1]][0]}“ verleihen</b></span></label>`}`}<button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const d = new FormData(e.target), st = d.get('st'), a = Me.text(d.get('a')), b = `players/${x.von}/meldung/${x.id}/`;
       if (!S.players[x.von]?.meldung?.[x.id]) { dlg.close(); return toast('Die Meldung wurde inzwischen gelöscht.'); }
-      if (await tu({ [b + 'st']: st, [b + 'a']: a || null, [b + 'ats']: store.TS })) { dlg.close(); toast('Gespeichert.'); sag('idee', x.von, 'Antwort auf deine Meldung', a || Me.STAND[st], 'ideen'); }
+      if (await tu({ [b + 'st']: st, [b + 'a']: a || null, [b + 'ats']: store.TS, ...vergabe([x.von], lohn ? 0 : +d.get('lohn') || 0, d.get('titel') ? tw : '', x.art === 'fehler' ? 'Fehler gemeldet' : 'Gute Idee', marke) })) { dlg.close(); toast('Gespeichert.'); sag('idee', x.von, 'Antwort auf deine Meldung', a || Me.STAND[st], 'ideen'); }
     };
   },
   async meldweg(v) { const [p, id] = v.split('/'); if (await frage('Meldung löschen?', 'Löschen', true)) tu({ [`players/${p}/meldung/${id}`]: null }, 'Gelöscht.'); },
   async meldkopie() { try { await navigator.clipboard.writeText(Me.alsText(Me.meldungen(S.players))); toast('Alles Offene ist kopiert, ohne Namen.'); } catch { toast('Kopieren ist hier nicht möglich.'); } },
   schenken(p) {
-    zeigeDlg(`<form><h2>${p === ich ? 'Dir selbst' : nm(p)} Taler schenken</h2><fieldset><legend>Wie viel?</legend>${wahl('n', [10, 25, 50, 100, 200].map(n => [n, n]), 50)}</fieldset><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Kuchen mitgebracht"></label><p class="klein">Alle sehen das Geschenk mit Grund im Laden.</p><button class="b voll breit">Schenken</button></form>`);
-    dlg.querySelector('form').onsubmit = async e => {
-      e.preventDefault(); const d = new FormData(e.target), n = +d.get('n'), grund = d.get('g').trim(); if (!grund) return; dlg.close();
-      if (await tu({ [`players/${ich}/taler/geschenk/${neueId()}`]: { an: p, n, grund, ts: store.TS } }, `${n} Taler an ${name(p)} verschenkt.`)) sag('gabe', p, 'Geschenk', `${name(ich)} schenkt dir ${n} Taler: ${grund}`, 'laden', 'geschenk');
+    const leute = aktive().sort((a, b) => name(a).localeCompare(name(b), 'de'));
+    zeigeDlg(`<form class="verl"><h2>Taler und Titel vergeben</h2><fieldset><legend>An wen?</legend><button type="button" class="b" id="alle">Alle auswählen</button><div class="leutew">${leute.map(q => `<label><input type="checkbox" name="p" value="${esc(q)}"${q === p ? ' checked' : ''}><span>${nm(q)}</span></label>`).join('')}</div></fieldset>
+      <label class="feld">Titel<select name="ware"><option value="">Kein Titel</option>${[...Ta.NUR_ADMIN].map(w => `<option value="${w}">${Ta.TITEL[wareTeil(w)[1]][0]}</option>`).join('')}</select></label>
+      <label class="feld">Taler für jeden<input name="n" type="number" inputmode="numeric" min="0" max="${Ta.GESCHENK_MAX}" step="1" value="50"></label><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Danke fürs Testen"></label><p class="klein">Jeder bekommt beim nächsten Öffnen ein Fenster dazu. Alle sehen es mit Grund im Laden unter „Vom Verwalter“. Taler höchstens ${Ta.GESCHENK_MAX} auf einmal.</p><p class="fehler" role="alert"></p><button class="b voll breit">Vergeben</button></form>`);
+    const fo = dlg.querySelector('form'), hk = [...fo.querySelectorAll('[name=p]')]; $('#alle').onclick = e => { const an_ = hk.some(x => !x.checked); hk.forEach(x => { x.checked = an_; }); e.target.textContent = an_ ? 'Keinen auswählen' : 'Alle auswählen'; };
+    fo.onsubmit = async e => {
+      e.preventDefault(); const d = new FormData(fo), an_ = d.getAll('p'), n = Math.floor(+d.get('n')) || 0, w = d.get('ware'), grund = d.get('g').trim(), f = fo.querySelector('.fehler'); if (!grund) return;
+      if (!an_.length) return void (f.textContent = 'Wähle mindestens eine Person aus.'); if (!w && !n) return void (f.textContent = 'Wähle einen Titel oder Taler aus.');
+      const u = vergabe(an_, n, w, grund), neu = Object.keys(u).length; if (!neu) return void (f.textContent = 'Den Titel haben schon alle.'); dlg.close();
+      if (await tu(u, an_.length === 1 ? `An ${name(an_[0])} vergeben.` : `An ${an_.length} Leute vergeben.`)) sag('gabe', an_, 'Vom Verwalter', [w && wareName(w), n && `${n} Taler`].filter(Boolean).join(' und ') + `: ${grund}`, 'laden', 'geschenk');
     };
   },
+  async verleihweg(id) { if (await frage('Titel wieder wegnehmen?', 'Wegnehmen', true)) tu({ [`players/${S.admin}/taler/verleih/${id}`]: null }, 'Weggenommen.'); },
   async geschenkweg(id) { if (await frage('Geschenk zurücknehmen?', 'Zurücknehmen', true)) tu({ [`players/${ich}/taler/geschenk/${id}`]: null }, 'Zurückgenommen.'); },
   wette(f) {
-    const id = offen, g = S.games[id], p = g[f], st = konto().stand, q = Ta.quote(elo(p), elo(g[f === 'w' ? 'b' : 'w'])), stufen = [5, 10, 25, 50].filter(n => n <= st);
-    if (!stufen.length) return toast('Dafür brauchst du mindestens 5 Taler.', 'Zum Laden', () => location.hash = 'laden');
-    zeigeDlg(`<form><h2>Wette auf ${nm(p)}</h2><fieldset><legend>Einsatz, du hast ${taler(st)}</legend>${wahl('n', stufen.map(n => [n, n]), stufen[Math.min(1, stufen.length - 1)])}</fieldset><p id="gewinn"></p><p class="klein">Eine Wette pro Partie, sie lässt sich nicht ändern. Alle sehen, wer wie viel auf wen setzt. Bei Remis bekommst du den Einsatz zurück. Zieht jemand 24 Stunden nicht, verliert er und die Wette wird abgerechnet. Kommt die Partie gar nicht erst in Gang, gibt es den Einsatz zurück.</p><button class="b voll breit">Wetten</button></form>`);
-    const fo = dlg.querySelector('form'), n = () => +new FormData(fo).get('n'), zeig = () => { $('#gewinn').innerHTML = `Quote ${zahl(q)}: Gewinnt ${nm(p)}, bekommst du ${taler(Math.round(n() * q))} ausgezahlt.`; }; fo.onchange = zeig; zeig();
+    const id = offen, g = S.games[id], p = g[f], st = konto().stand, q = Ta.quote(elo(p), elo(g[f === 'w' ? 'b' : 'w'])), max = Math.min(st, Ta.WETT_MAX);
+    if (max < 1) return toast('Du hast gerade keine Taler.', 'Zum Laden', () => location.hash = 'laden');
+    zeigeDlg(`<form><h2>Wette auf ${nm(p)}</h2><fieldset><legend>Einsatz, du hast ${taler(st)}</legend>${betrag(max, 10)}</fieldset><p id="gewinn"></p><p class="klein">Eine Wette pro Partie, höchstens ${Ta.WETT_MAX} Taler, sie lässt sich nicht ändern. Alle sehen, wer wie viel auf wen setzt. Bei Remis bekommst du den Einsatz zurück. Zieht jemand 24 Stunden nicht, verliert er und die Wette wird abgerechnet. Kommt die Partie gar nicht erst in Gang, gibt es den Einsatz zurück.</p><button class="b voll breit">Wetten</button></form>`);
+    const fo = dlg.querySelector('form'), n = () => Math.floor(+new FormData(fo).get('n')), zeig = () => { $('#gewinn').innerHTML = `Quote ${zahl(q)}: Gewinnt ${nm(p)}, bekommst du ${taler(Math.round(n() * q))} ausgezahlt.`; }; fo.onchange = fo.oninput = zeig; zeig();
     fo.onsubmit = async e => {
       e.preventDefault(); const x = n(); dlg.close(); const j = S.games[id];
       if (!Ta.wettbar(j) || S.players[ich]?.taler?.wette?.[id]) return toast('Zu spät, die Wetten sind geschlossen.');
-      if (x > 0 && x <= konto().stand) tu({ [`players/${ich}/taler/wette/${id}`]: { auf: p, n: x, q, bei: j.n, ts: store.TS } }, 'Deine Wette steht.');
+      if (x > 0 && x <= Math.min(konto().stand, Ta.WETT_MAX)) tu({ [`players/${ich}/taler/wette/${id}`]: { auf: p, n: x, q, bei: j.n, ts: store.TS } }, 'Deine Wette steht.');
     };
   },
   // Turnier
@@ -815,6 +830,8 @@ function feierWeiter() {
   feiern.shift()(); dlg.addEventListener('close', () => { feierUhr = setTimeout(feierWeiter, 350); }, { once: true });
 }
 // ---------- Neuigkeiten: zeigt jedem, was seit seinem letzten Besuch dazugekommen ist ----------
+// Schreibt Taler und Titel vom Verwalter; wer den Titel schon hat, bekommt ihn nicht doppelt
+const vergabe = (an_, n, w, grund, marke = '') => Object.assign({}, ...an_.map(q => { const id = marke || neueId() + Math.random().toString(36).slice(2, 5); return { ...(n > 0 ? { [`players/${S.admin}/taler/geschenk/${id}`]: { an: q, n: Math.min(n, Ta.GESCHENK_MAX), grund, ts: store.TS } } : {}), ...(w && !verliehen(q).includes(w) ? { [`players/${S.admin}/taler/verleih/${id}`]: { an: q, ware: w, grund, ts: store.TS } } : {}) }; }));
 const zeigNeues = (l, titel_) => {
   zeigeDlg(`<div class="neues"><h2>${titel_}</h2>${l.map(x => `<section><h3>${x.titel}</h3><ul>${x.punkte.map(p => `<li>${p}</li>`).join('')}</ul></section>`).join('')}<button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
   dlg.scrollTop = 0; dlg.querySelector('h2').setAttribute('tabindex', '-1'); dlg.querySelector('h2').focus({ preventScroll: true });
@@ -867,7 +884,7 @@ function zeigeErfolge(neu) {
 
 // ---------- Taler: Begrüßung, kassierte Kopfgelder und Wetten ----------
 function talerMelde() {
-  const c = konto(), fertig = [...Ta.geschenke(S.players, S.admin).filter(x => x.an === ich).map(x => ['g' + x.id, () => beschenkt({ ...x, von: S.admin })]), ...gaben().l.filter(x => x.an === ich).map(x => ['b' + x.id, () => beschenkt(x)]), ...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
+  const c = konto(), fertig = [...Ta.geschenke(S.players, S.admin).filter(x => x.an === ich).map(x => ['g' + x.id, () => beschenkt({ ...x, von: S.admin })]), ...Ta.verliehen(S.players, S.admin).filter(x => x.an === ich).map(x => ['v' + x.id, () => beschenkt({ ...x, von: S.admin, verl: true })]), ...gaben().l.filter(x => x.an === ich).map(x => ['b' + x.id, () => beschenkt(x)]), ...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
   const pakete = Ta.trost(ich, W), letztes = pakete.at(-1);
   for (const x of pakete) fertig.push(['t' + x.id, x === letztes && store.now() - x.ts < 1728e5 ? () => paeckchen(x) : null]); // Ältere zählen still mit
   for (const [w, n] of Object.entries(Ta.TROST)) if ((W.stats[ich]?.n || 0) >= n) fertig.push(['u' + w, () => trostpreis(w, n)]);
@@ -882,7 +899,7 @@ const beschenkt = x => {
   ton(784, 988, 1319, 1568); navigator.vibrate?.([60, 50, 180]); const grund = x.grund ? `<p><b>${esc(x.grund)}</b></p>` : '', [r, k] = x.ware ? wareTeil(x.ware) : [];
   if (!x.ware) return geldFenster(`<h2>${x.n} Taler für dich!</h2><p>${x.von === ich ? 'Du beschenkst dich selbst' : `${nm(x.von)} schenkt dir ${taler(x.n)}`}</p>${grund}`, 'Danke!');
   if (r === 'orden') return geldFenster(`<h2>${nm(x.von)} verleiht dir einen Orden!</h2><p>${Ta.ORDEN[k][0]}. Er hängt jetzt an deinem Profil.</p>${grund}`, 'Danke!', '', orden(k));
-  geldFenster(`<h2>Geschenk von ${nm(x.von)}!</h2><p>${wareName(x.ware)} gehört jetzt dir.</p>${grund}`, 'Danke!', '', probeBild(r, k));
+  geldFenster(x.verl ? `<h2>${wareName(x.ware)}</h2><p>${x.von === ich ? 'Du hast ihn dir verliehen.' : `${nm(x.von)} verleiht dir diesen Titel.`} Kaufen kann ihn niemand.</p>${grund}` : `<h2>Geschenk von ${nm(x.von)}!</h2><p>${wareName(x.ware)} gehört jetzt dir.</p>${grund}`, 'Danke!', '', probeBild(r, k));
   dlg.querySelector('.reihe').insertAdjacentHTML('afterbegin', '<button type="button" class="b" id="gleich">Gleich anlegen</button>');
   $('#gleich').onclick = () => { dlg.close(); tu({ [`players/${ich}/taler/${r === 'gold' ? `an/gold/${k}` : `an/${r}`}`]: r === 'gold' ? true : k }, 'Angelegt.'); };
 };
@@ -1124,7 +1141,7 @@ function vSpieler(p) {
     ${beuteTeil(p)}
     ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Als Verwalter schenken</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Taler und Titel vergeben</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -1282,9 +1299,9 @@ function stufenFenster(titel_, l) {
 function vLaden() {
   const c = konto(), [, ware] = Ta.REGALE[regal], L_ = Ta.LOHN, meineK = Ta.kopfgelder(S.players, W, store.now()).filter(k => k.von === ich).slice(0, 8), meineW = Ta.wetten(S.players, S.games).filter(x => x.von === ich).sort((a, b) => b.ts - a.ts).slice(0, 8);
   const meineG = gaben().l.filter(x => x.von === ich || x.an === ich).slice(0, 10);
-  const gs = Ta.geschenke(S.players, S.admin).slice(0, 10);
+  const gs = [...Ta.geschenke(S.players, S.admin), ...Ta.verliehen(S.players, S.admin)].sort((a, b) => b.ts - a.ts).slice(0, 15);
   // Reine Geschenke stehen in ihrem eigenen Regal und bei den anderen nur, wenn man sie schon bekommen hat
-  const nurG = w => Ta.NUR_GABE.has(w), alle = regal === 'orden' ? [...Ta.NUR_GABE].map(wareTeil) : Object.keys(ware).map(k => [regal, k]).filter(([r, k]) => (!nurG(`${r}-${k}`) && Ps.kaeuflich(`${r}-${k}`, store.now())) || hatWare(ich, r, k)), preis = ([r, k]) => Ta.REGALE[r][1][k][1];
+  const nurG = w => Ta.NUR_GABE.has(w), alle = regal === 'orden' ? [...Ta.NUR_GABE].map(wareTeil) : Object.keys(ware).map(k => [regal, k]).filter(([r, k]) => (!nurG(`${r}-${k}`) && !Ta.NUR_ADMIN.has(`${r}-${k}`) && Ps.kaeuflich(`${r}-${k}`, store.now())) || hatWare(ich, r, k)), preis = ([r, k]) => Ta.REGALE[r][1][k][1];
   const reihen = regal === 'orden' ? alle : alle.sort((a, b) => hatWare(ich, ...b) - hatWare(ich, ...a) || (`${a.join('-')}` in Ta.TROST) - (`${b.join('-')}` in Ta.TROST) || (regal === 'bild' ? 0 : preis(a) - preis(b)));
   const nurR = (...r) => reihen.filter(x => r.includes(x[0])), teile = regal === 'orden' ? [['Orden', 'bild', nurR('orden')], ['Titel', 'titel', nurR('titel')], ['Bilder und Rahmen', 'bild', nurR('bild', 'rahmen')]] : [['', regal, reihen]];
   const kachel = ([r, k]) => { const x = Ta.REGALE[r][1][k], da = regal !== 'orden' && hatWare(ich, r, k), auf = da && aktiv(r, k); return `<button class="ware${auf ? ' an' : ''}" data-a="ware" data-v="${r}-${k}">${probeBild(r, k)}${r === 'titel' ? '' : `<b>${trenn(x[0])}</b>`}<small>${auf ? 'Angelegt' : da ? 'Gehört dir' : Ta.TROST[`${r}-${k}`] ? `Trostpreis, ab ${Ta.TROST[`${r}-${k}`]} Niederlagen` : taler(x[1])}</small></button>`; };
@@ -1296,7 +1313,7 @@ function vLaden() {
     <h2>So verdienst du Taler</h2><ul class="liste lohn">${[['Gewertete Partie', L_.partie], ['Sieg, zusätzlich', L_.sieg], ['Niederlage: Trostpäckchen, zusätzlich', '5 bis 50'], ['Thron erobert', L_.thron], ['Jeder Tag auf dem Thron', L_.throntag], ['Erfolg in Bronze, Silber, Gold', Object.values(L_.erfolg).join(' / ')], ['Turniersieg oder Monatspokal', L_.pokal], ['Spaßpartie, bei Sieg', `${L_.spass} / ${L_.spassSieg}`]].map(([a, b]) => `<li><div>${a}</div>${taler(b)}</li>`).join('')}</ul>
     <p class="klein">Pro Tag zählen höchstens ${Ta.PARTIEN_AM_TAG} gewertete Partien, davon ${Ta.PAAR_AM_TAG} gegen dieselbe Person, und ${Ta.SPASS_AM_TAG} Spaßpartien. Taler sind reines Spielgeld und bringen am Brett keinen Vorteil.</p>
     <h2>Dein Konto</h2><ul class="liste lohn">${Object.entries(c.ein).filter(([, n]) => n).map(([k, n]) => `<li><div>${EIN[k]}</div>${taler(`+${n}`)}</li>`).join('')}${c.aus ? `<li><div>Ausgegeben, verschenkt und verwettet</div>${taler(`−${c.aus}`)}</li>` : ''}<li><div><b>Guthaben</b></div>${taler(c.stand)}</li></ul><p><a class="b breit" href="#auszug">Kontoauszug ansehen</a></p>
-    ${gs.length ? `<h2>Geschenke vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${esc(x.grund)}, ${wann(x.ts)}</p></div>${taler(x.n)}${S.admin === ich ? `<button class="b" data-a="geschenkweg" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
+    ${gs.length ? `<h2>Vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${x.ware ? `${wareName(x.ware)}, ` : ''}${esc(x.grund)}, ${wann(x.ts)}</p></div>${x.ware ? '' : taler(x.n)}${S.admin === ich ? `<button class="b" data-a="${x.ware ? 'verleihweg' : 'geschenkweg'}" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
     ${meineG.length ? `<h2>Deine Geschenke</h2><ul class="liste">${meineG.map(x => `<li><div><b>${x.von === ich ? `An ${nm(x.an)}` : `Von ${nm(x.von)}`}</b><p>${[x.ware ? wareName(x.ware) : '', esc(x.grund), wann(x.ts)].filter(Boolean).join(', ')}</p></div>${x.von === ich ? taler(`−${x.n}`) : x.ware ? '' : taler(`+${x.n}`)}</li>`).join('')}</ul>` : ''}
     ${meineK.length ? `<h2>Deine Kopfgelder</h2><ul class="liste">${meineK.map(k => `<li><div><b>${nm(k.auf)}</b><p>${k.stand === 'offen' ? `offen bis ${new Date(k.bis).toLocaleDateString('de-DE')}` : k.stand === 'verfallen' ? 'nicht geholt, Taler zurück' : `kassiert von ${nm(k.wer)}`}</p></div>${taler(k.n)}</li>`).join('')}</ul>` : ''}
     ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>${{ offen: `läuft noch, Quote ${zahl(x.q)}`, gewonnen: 'gewonnen', verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}</p></div>${taler(x.stand === 'gewonnen' ? `+${x.aus - x.n}` : x.stand === 'verloren' ? `−${x.n}` : x.n)}</li>`).join('')}</ul>` : ''}</main>`;

@@ -1,3 +1,4 @@
+import { nebel } from './nebel.js';
 // Schachbrett: Antippen oder Ziehen, zeigt erlaubte Felder, letzten Zug und Schach.
 const FELD = (i, flip) => { const r = flip ? i >> 3 : 7 - (i >> 3), f = flip ? 7 - (i & 7) : i & 7; return 'abcdefgh'[f] + (r + 1); };
 const NAMEN = { k: 'König', q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer', p: 'Bauer' };
@@ -27,7 +28,7 @@ export function brett(el, onZug, fx) {
   el.className = 'brett'; el.innerHTML = Array.from({ length: 64 }, () => '<button type="button"></button>').join('');
   const felder = [...el.children];
   el.insertAdjacentHTML('beforeend', '<svg class="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>');
-  const pfeile = el.lastChild;
+  const pfeile = el.lastChild, dunst = nebel(el, () => !fx || fx.stufe() === 'aus' || matchMedia('(prefers-reduced-motion: reduce)').matches);
   const ziele = v => (st.zuege || []).filter(z => z.from === v);
   const feldEl = f => felder.find(b => b.dataset.f === f);
 
@@ -46,6 +47,7 @@ export function brett(el, onZug, fx) {
       }
     });
   }
+  const dunstNeu = () => dunst(st.sicht ? felder.map(b => +!st.sicht.has(b.dataset.f)) : null);
   // Schachmatt: Der Zug landet, der König kippt um und bleibt liegen, dazu kurz der Schriftzug auf der freien Bretthälfte
   function mattEnde() { fallUhr.forEach(clearTimeout); fallUhr = []; band?.remove(); band = null; fall = null; }
   function mattZeigen(bewegt) {
@@ -111,7 +113,7 @@ export function brett(el, onZug, fx) {
     if (st?.fen !== neu.fen) { clearTimeout(ankunftUhr); ankunft = wechsel && !gezogen && fx && fx.stufe() !== 'aus' && alt[neu.letzter[0]] ? neu.letzter[1] : null; }
     if (st?.fen !== neu.fen) mattEnde();
     const frisch = wechsel && neu.matt && neu.schach && alt[neu.letzter[0]]; st = neu; vorher = neu.fen; if (frisch) mattZeigen(!!fx && fx.stufe() !== 'aus');
-    zeichne(); male();
+    zeichne(); male(); dunstNeu();
     if (wechsel && fx && fx.stufe() !== 'aus') {
       const [von, nach] = neu.letzter, mitte = f => { const r = feldEl(f).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, g: r.width }; };
       const a = mitte(von), b = mitte(nach), dx = a.x - b.x, dy = a.y - b.y, fig = feldEl(nach).querySelector('.fig');

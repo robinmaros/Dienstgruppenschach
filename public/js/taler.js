@@ -6,7 +6,7 @@ import { NAME_PREIS, namenKosten, namenZahlungen } from './namen.js';
 
 export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 } };
 export const PAAR_AM_TAG = 5, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
-export const KOPF_FRIST = 30 * 864e5, KOPF_MIN = 10, KOPF_MAX = 200, WETT_ZUEGE = 10, WETT_MAX = 50, QUOTE_MAX = 4;
+export const KOPF_FRIST = 30 * 864e5, KOPF_MIN = 1, KOPF_MAX = 200, WETT_ZUEGE = 10, WETT_MAX = 50, QUOTE_MAX = 4;
 const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
 
 // ---------- Laden ----------
@@ -31,7 +31,10 @@ export const RAHMEN = { bronze: ['Bronze', 60], silber: ['Silber', 100], eis: ['
 const REIHE = 'rnbqkbnr', WIE = { p: ['Goldener Bauer', 35], n: ['Goldener Springer', 80], b: ['Goldener Läufer', 80], r: ['Goldener Turm', 95], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
 export const GOLD = Object.fromEntries([...'abcdefgh'].flatMap((l, i) => [['p' + l, 'p', l + 2], [REIHE[i] + l, REIHE[i], l + 1]]).map(([k, f, feld]) => [k, [`${WIE[f][0]} ${feld}`, WIE[f][1]]]));
 export const SATZ = { p: ['Goldene Bauern', 250], n: ['Goldene Springer', 150], b: ['Goldene Läufer', 150], r: ['Goldene Türme', 180], q: ['Goldene Dame', 220], k: ['Goldener König', 300] };
-export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150], steh: ['Stehaufmännchen', 0], streu: ['Streudienst', 140], kaltstart: ['Eiskalt am Zug', 200], konfetti: ['Konfettibeauftragt', 140], oberjeck: ['Oberjeck', 200], putz: ['Putzkolonne', 140], bluete: ['Voll aufgeblüht', 200] };
+export const TITEL = { frueh: ['Frühdienst', 50], nacht: ['Nachtschicht', 50], kaffee: ['Kaffeejunkie', 50], innen: ['Innendienst', 50], opfer: ['Bauernopfer', 50], sofa: ['Sofa-Großmeister', 80], stumm: ['Kein Kommentar', 80], gruebler: ['Dauergrübler', 80], fuchs: ['Taktikfuchs', 80], einsatz: ['Im Einsatz', 100], unbestechlich: ['Unbestechlich', 120], endgegner: ['Endgegner', 250], liebling: ['Publikumsliebling', 80], held: ['Held der Schicht', 100], ehre: ['Ehrenmitglied', 150], steh: ['Stehaufmännchen', 0], streu: ['Streudienst', 140], kaltstart: ['Eiskalt am Zug', 200], konfetti: ['Konfettibeauftragt', 140], oberjeck: ['Oberjeck', 200], putz: ['Putzkolonne', 140], bluete: ['Voll aufgeblüht', 200],
+  beta: ['Betatester', 0], tag1: ['Dabei seit Tag 1', 0], jaeger: ['Fehlerjäger', 0], ideen: ['Ideengeber', 0] };
+// Diese Titel verleiht nur der Verwalter, kostenlos und an wen er möchte
+export const NUR_ADMIN = new Set(['titel-beta', 'titel-tag1', 'titel-jaeger', 'titel-ideen']);
 // Trostpreise: gibt es ab so vielen Niederlagen, nicht zu kaufen und nicht zu verschenken
 export const TROST = { 'bild-tropf': 3, 'titel-steh': 10, 'rahmen-pflaster': 20 };
 // Orden: [Name, Preis, Zeichen, wofür]. Man bekommt sie nur von anderen, auch mehrmals.
@@ -53,7 +56,7 @@ export const preisVon = k => { const [r, x] = k.split('-'); return REGALE[r]?.[1
 export function besitzt(t, regal, k, bekommen) {
   const w = `${regal}-${k}`; if (!REGALE[regal][1][k]) return false;
   if (GOLD[k] && regal === 'gold' && besitzt(t, 'gold', k[0], bekommen)) return true; // steckt im Satz
-  return (!!t?.kauf?.[w] && !NUR_GABE.has(w) && !(w in TROST)) || !!bekommen?.has(w);
+  return (!!t?.kauf?.[w] && !NUR_GABE.has(w) && !NUR_ADMIN.has(w) && !(w in TROST)) || !!bekommen?.has(w);
 }
 // Was jemand gerade trägt; Angelegtes ohne Kauf zählt nicht. gold: Kürzel der einzelnen Figuren
 export function traegt(t, bekommen) {
@@ -118,6 +121,10 @@ export function wetten(players, games) {
 export const GESCHENK_MAX = 200;
 export const geschenke = (players, admin) => Object.entries(players?.[admin]?.taler?.geschenk || {}).filter(([, x]) => x?.n > 0 && players[x.an])
   .map(([id, x]) => ({ id, an: x.an, n: Math.min(GESCHENK_MAX, Math.floor(x.n)), grund: String(x.grund || '').slice(0, 60), ts: x.ts })).sort((a, b) => b.ts - a.ts);
+
+// Verliehene Titel stehen ebenfalls beim Verwalter, unter taler/verleih/<id> = { an, ware, grund, ts }
+export const verliehen = (players, admin) => Object.entries(players?.[admin]?.taler?.verleih || {}).filter(([, x]) => NUR_ADMIN.has(x?.ware) && players[x.an])
+  .map(([id, x]) => ({ id, an: x.an, ware: x.ware, grund: String(x.grund || '').slice(0, 60), ts: x.ts || 0 })).sort((a, b) => b.ts - a.ts);
 
 // Untereinander: Taler aus eigener Tasche (höchstens GABE_AM_TAG pro Tag) oder eine Ware aus dem Laden.
 // Was nicht zählt (über der Grenze, Ware schon vorhanden), wird auch nicht abgezogen.

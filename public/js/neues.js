@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [39, '2026-12-31T02:49Z', 'Echter Nebel und freie Einsätze', ['Beim Nebelschach zieht jetzt richtiger Nebel übers Brett.', 'Bei Wetten, Kopfgeld und Geschenken wählst du den Betrag auf den Taler genau, ab 1.', 'Für gemeldete Fehler und gute Ideen kann es eine Belohnung geben, auch als Titel.', '!Im Profil unter „Verwaltung“ vergibst du Taler und Titel an mehrere Leute auf einmal. Belohnungen für Meldungen gibst du direkt beim Antworten.']],
   [38, '2026-12-31T02:30Z', 'Chat repariert', ['Der Pfeil zum Senden im Chat funktioniert jetzt auch beim Antippen.']],
   [37, '2026-12-31T02:28Z', 'Benachrichtigungen', ['Dein Gerät kann sich jetzt melden, wenn dich jemand herausfordert oder du am Zug bist. Die App zeigt dir gleich, wie du das einschaltest.', 'In deinem Profil wählst du aus, worüber du sonst noch etwas hören möchtest.']],
   [36, '2026-12-31T00:30Z', 'Benachrichtigungen einrichten', ['!In deinem Profil unter „Verwaltung“ kannst du die Benachrichtigungen jetzt ohne GitHub einrichten.']],
