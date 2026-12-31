@@ -353,7 +353,9 @@ const akt = {
     $('#extern').onclick = () => { dlg.close(); teile(`Ich habe im Dienstgruppenschach gegen den ${name(gegner(g))} in ${zug} Zügen ${wie}!`); };
   },
   async botweg(id) { if (await frage('Geteilte Botpartie wieder entfernen?', 'Entfernen', true) && await tu({ [`players/${ich}/bot/${id}`]: null }, 'Entfernt.')) { if (bot?.geteilt === id) botSetze({ ...bot, geteilt: null }); location.hash = 'partien'; } },
-  design: d => stilSetze({ d, b: '', f: '', h: '' }),
+  design: d => stilSetze({ d, b: '', f: '', h: '', a: '' }),
+  zugart: a => { stilSetze({ a }); akt.vorspielen(); }, zeichen: z => stilSetze({ z }),
+  klarefig: () => stilSetze({ f: 'klassisch', a: De.teile(De.stil).art }),
   brett: b => stilSetze({ b }), satz: f => stilSetze({ f }), grund: h => stilSetze({ h }), modus: m => stilSetze({ m }),
   spass() { akt.fordern('', 'chaos'); },
   fordern(p, modus) {
@@ -1405,7 +1407,7 @@ function vSpiel(id) {
 }
 
 function vDesign() {
-  const s = De.stil, t = De.teile(s), eig = s.b || s.f || s.h;
+  const s = De.stil, t = De.teile(s), eig = s.b || s.f || s.h || s.a;
   const karte = (id, d) => {
     const b = De.BRETTER[d.brett], f = De.farbenVon(id, s.m), v = `v-${d.satz}-`;
     const bild = ['wk', 'bq', 'wn', 'bb', 'br', 'wp', 'bp', 'wq'].map((x, i) => { const X = i % 4, Y = i >> 2; return `<rect x="${X}" y="${Y}" width="1" height="1" fill="${(X + Y) % 2 ? b.md : b.mh}"/><use href="#${v}${x}" x="${X + .04}" y="${Y + .04}" width=".92" height=".92"/>`; }).join('');
@@ -1415,9 +1417,10 @@ function vDesign() {
   return `<main><svg width="0" height="0" style="position:absolute" aria-hidden="true">${De.vorrat()}</svg><h1>Design</h1><p>Nur du siehst dein Design, dein Gegner bekommt es kurz beim Start der Partie zu sehen. Es gilt auf allen Geräten, auf denen du angemeldet bist.</p>
     ${De.ARTEN.map(([art, titel]) => `<h2>${titel}</h2><div class="dks">${Object.entries(De.DESIGNS).filter(([, d]) => d.art === art).map(([id, d]) => karte(id, d)).join('')}</div>`).join('')}
     <h2>Animationen</h2>${chips('leben', Fx.STUFEN, Fx.stufe())}<p class="klein">Spart Akku, wenn du sie ausschaltest. Gilt nur für dieses Gerät.</p>
+    ${De.istWelt(t.satz) ? `<h2>Figuren besser erkennen</h2><p>Hast du Mühe, Turm, Springer und Läufer auseinanderzuhalten?</p>${chips('zeichen', { an: { name: 'Mit kleinem Zeichen' }, aus: { name: 'Ohne Zeichen' } }, s.z === 'aus' ? 'aus' : 'an')}<button class="b breit" data-a="klarefig">Klassische Figuren nehmen, Rest behalten</button>` : ''}
     <h2>Selbst mischen</h2><div class="mix"><div>
     ${De.DESIGNS[s.d].art === 'farbe' ? `<h3>Helligkeit</h3>${chips('modus', { auto: { name: 'Wie das Handy' }, hell: { name: 'Hell' }, dunkel: { name: 'Dunkel' } }, s.m)}` : ''}
-    <h3>Brett</h3>${chips('brett', De.BRETTER, t.brett)}<h3>Figuren</h3>${chips('satz', De.SAETZE, t.satz)}<h3>Hintergrund</h3>${chips('grund', De.GRUENDE, t.grund)}</div>
+    <h3>Brett</h3>${chips('brett', De.BRETTER, t.brett)}<h3>Figuren</h3>${chips('satz', De.SAETZE, t.satz)}<h3>Hintergrund</h3>${chips('grund', De.GRUENDE, t.grund)}<h3>Animation beim Ziehen und Schlagen</h3>${chips('zugart', De.SAETZE, t.art)}<p class="klein">Klappt mit allen Figuren. Zum Ausprobieren gibt es den Knopf „Schlagzug vorspielen“.</p></div>
     <div class="probe"><div class="figname">${[['k', 'König'], ['q', 'Dame'], ['r', 'Turm'], ['b', 'Läufer'], ['n', 'Springer'], ['p', 'Bauer']].map(([f, n]) => `<div>${figur('w', f)}${figur('b', f)}<small>${n}</small></div>`).join('')}</div><div id="probe" inert></div><button type="button" class="b breit" data-a="vorspielen">Schlagzug vorspielen</button><button type="button" class="b breit" data-a="mattspielen">Matt vorspielen</button></div></div></main>`;
 }
 

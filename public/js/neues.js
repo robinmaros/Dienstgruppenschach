@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [47, '2026-12-31T03:56Z', 'Figuren besser erkennen', ['In den Welten wie Galaxis oder Blaulicht zeigt ein kleines Zeichen, was Turm, Springer oder Läufer ist. Unter Design lässt es sich ausschalten.', 'Die Animationen beim Ziehen und Schlagen kannst du jetzt frei wählen, auch mit klassischen Figuren: Design, dann „Selbst mischen“.']],
   [46, '2026-12-31T03:51Z', 'Ein Geheimnis im Laden', ['Bei den goldenen Figuren gibt es jetzt ein Geheimnis. Wer alle 16 hat, findet es heraus.', '!Es sind Diamantfiguren. Nur du siehst sie schon vorher im Laden bei den goldenen Figuren.']],
   [45, '2026-12-31T03:44Z', 'Wetten mit Ansage', ['Wettet jemand auf deine Partie, siehst du es jetzt groß: wer an dich glaubt und wer gegen dich setzt. Mit Spruch.', 'Wer das nicht möchte, stellt in der Partie über die Glocke die Reaktionen von Zuschauern aus.', 'Auf Wunsch auch als Benachrichtigung: im Profil unter Benachrichtigungen.']],
   [44, '2026-12-31T03:38Z', 'Taler im Profil', ['!Auf jedem Profil stehen die Taler jetzt direkt beim Elo. Das siehst nur du.']],

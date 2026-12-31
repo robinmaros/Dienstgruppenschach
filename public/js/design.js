@@ -40,13 +40,15 @@ export const DESIGNS = {
   anime: fest('Anime: Kawaii', 'welt', 'sakura', 'anime', 'anime', { bg: '#fff5f8', fl: '#ffffff', ink: '#3b2148', leise: '#75557f', linie: '#f3cfdd', gr: '#b3376f', gr2: '#cb5288', link: '#a02c62', auf: '#ffffff', rot: '#c9301f' }, 'Mochiy Pop One'),
 };
 export const ARTEN = [['farbe', 'Einfarbig'], ['material', 'Materialien'], ['welt', 'Welten']];
-const STANDARD = { d: 'gruen', b: '', f: '', h: '', m: 'auto' };
+// a: Zug-Animation unabhängig von den Figuren, z: kleine klassische Zeichen an den Figuren der Welten ('aus' = ohne)
+const STANDARD = { d: 'gruen', b: '', f: '', h: '', m: 'auto', a: '', z: '' };
+export const istWelt = satz => DESIGNS[satz]?.art === 'welt';
 export let stil = { ...STANDARD };
 
 const klar = (c, a) => c[0] === '#' ? c + Math.round(a * 255).toString(16).padStart(2, '0') : c.replace(')', ` / ${a})`);
 const nacht = matchMedia('(prefers-color-scheme: dark)');
 export const farbenVon = (id, m = 'auto') => DESIGNS[id].farben || (m === 'dunkel' || (m === 'auto' && nacht.matches) ? dunkel : hell)(...FARBEN[id].slice(1));
-export const teile = s => { const d = DESIGNS[s.d]; return { brett: s.b || d.brett, satz: s.f || d.satz, grund: s.h || d.grund }; };
+export const teile = s => { const d = DESIGNS[s.d]; return { brett: s.b || d.brett, satz: s.f || d.satz, grund: s.h || d.grund, art: s.a || s.f || d.satz }; };
 const url = n => `url("${new URL('../bilder/' + n, import.meta.url).href}")`;
 export function grundCss(g, bg) { const x = GRUENDE[g]; return x.b ? `linear-gradient(${klar(bg, x.o)},${klar(bg, x.o)}),${url(x.b)}` : 'none'; }
 
@@ -64,7 +66,9 @@ export function anwenden() {
   w.dataset.grund = t.grund; w.dataset.satz = t.satz; w.dataset.schrift = DESIGNS[stil.d].schrift ? DESIGNS[stil.d].schrift.split(' ')[0].toLowerCase() : '';
   w.dataset.brett = [b.rand && 'rand', b.glanz && 'glanz', b.netz && 'netz'].filter(Boolean).join(' ');
   const svg = document.getElementById('figuren'); if (svg.dataset.satz !== t.satz) { svg.innerHTML = symbole(t.satz); svg.dataset.satz = t.satz; masken(t.satz); }
-  Fx.stelle(undefined, t.grund, t.satz);
+  const hilfe = istWelt(t.satz) && stil.z !== 'aus'; w.dataset.hilfe = hilfe ? 'an' : '';
+  let z = document.getElementById('zeichen'); if (hilfe && !z) { z = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); z.id = 'zeichen'; z.setAttribute('width', 0); z.setAttribute('height', 0); z.style.position = 'absolute'; z.innerHTML = symbole('klassisch', 'k-'); document.body.append(z); }
+  Fx.stelle(undefined, t.grund, t.art);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', f.gr);
 }
 nacht.addEventListener('change', anwenden);
@@ -72,17 +76,17 @@ const lies = s => (([d, b, f, h, m]) => ({ d: DESIGNS[d] ? d : STANDARD.d, b: BR
 // Kopie eines Bretts im Design eines anderen Spielers, für den Partiestart
 export function gegnerBrett(el, text) {
   const t = teile(lies(text)), b = BRETTER[t.brett], k = el.cloneNode(true), set = (n, v) => k.style.setProperty('--' + n, v);
-  k.removeAttribute('id'); k.querySelectorAll('.schein,.pfeile').forEach(x => x.remove()); k.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  k.removeAttribute('id'); k.querySelectorAll('.schein,.pfeile,.hilf').forEach(x => x.remove()); k.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
   set('hell', b.h); set('dunkel', b.d); set('mh', b.mh); set('md', b.md); set('btex', b.t ? url(b.t + '.jpg') : 'none');
   k.style.borderColor = b.rand || b.md; k.style.boxShadow = 'none';
   k.querySelectorAll('use').forEach(u => u.setAttribute('href', '#geg-' + u.getAttribute('href').slice(1)));
   k.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute">${symbole(t.satz, 'geg-')}</svg>`);
   return k;
 }
-export const alsText = () => [stil.d, stil.b, stil.f, stil.h, stil.m].join('|');
+export const alsText = () => [stil.d, stil.b, stil.f, stil.h, stil.m, stil.a, stil.z].join('|');
 export function setze(s) {
-  const n = typeof s === 'string' ? (([d, b, f, h, m]) => ({ d, b, f, h, m }))(s.split('|')) : { ...stil, ...s };
-  stil = { d: DESIGNS[n.d] ? n.d : STANDARD.d, b: BRETTER[n.b] ? n.b : '', f: SAETZE[n.f] ? n.f : '', h: GRUENDE[n.h] ? n.h : '', m: ['hell', 'dunkel'].includes(n.m) ? n.m : 'auto' };
+  const n = typeof s === 'string' ? (([d, b, f, h, m, a, z]) => ({ d, b, f, h, m, a, z }))(s.split('|')) : { ...stil, ...s };
+  stil = { d: DESIGNS[n.d] ? n.d : STANDARD.d, b: BRETTER[n.b] ? n.b : '', f: SAETZE[n.f] ? n.f : '', h: GRUENDE[n.h] ? n.h : '', m: ['hell', 'dunkel'].includes(n.m) ? n.m : 'auto', a: SAETZE[n.a] ? n.a : '', z: n.z === 'aus' ? 'aus' : '' };
   anwenden();
 }
 export const vorrat = () => Object.keys(SAETZE).map(s => symbole(s, `v-${s}-`)).join('');
