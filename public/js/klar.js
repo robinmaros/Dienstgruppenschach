@@ -1,4 +1,4 @@
-// Figuren der Welten mit klassischem Umriss: Die Grundform sagt, welche Figur es ist, das Thema steckt in den Details.
+// Figuren der Welten mit klassischem Umriss (Winterdienst gibt es nur in dieser Form): Die Grundform sagt, welche Figur es ist, das Thema steckt in den Details.
 import KLASSISCH from '../vendor/figuren.js';
 
 const p = (d, f, s, w = 1.1) => `<path d="${d}" fill="${f}"${s ? ` stroke="${s}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"` : ''}/>`;
@@ -18,10 +18,27 @@ const kugel = (c, f = c.a) => o(20, 14.6, 6.4, f, c.s, 1.3);
 const perle = (c, f, r = 2.3) => (x, y) => o(x, y, r, f, c.s, 1.1);
 const stern = (x, y, r, f, s) => { let d = ''; for (let i = 0; i < 10; i++) { const q = i % 2 ? r * .45 : r, a = -Math.PI / 2 + i * Math.PI / 5; d += `${i ? 'L' : 'M'}${(x + Math.cos(a) * q).toFixed(1)} ${(y + Math.sin(a) * q).toFixed(1)}`; } return p(d + 'Z', f, s, 1); };
 const herz = (x, y, g, f, s) => p(`M${x} ${y + g}Q${x - 1.5 * g} ${y - .1 * g} ${x - .9 * g} ${y - .8 * g}Q${x - .3 * g} ${y - 1.2 * g} ${x} ${y - .4 * g}Q${x + .3 * g} ${y - 1.2 * g} ${x + .9 * g} ${y - .8 * g}Q${x + 1.5 * g} ${y - .1 * g} ${x} ${y + g}Z`, f, s, 1);
+// Eiskristall mit sechs Armen
+const flocke = (x, y, g, f, s, w = 1.3) => { const d = [0, 60, 120].map(a => { const c = Math.sin(a / 57.3) * g, e = Math.cos(a / 57.3) * g; return `M${(x - c).toFixed(1)} ${(y - e).toFixed(1)}L${(x + c).toFixed(1)} ${(y + e).toFixed(1)}`; }).join(''); return L(d, s, w + 1.8) + L(d, f, w); };
 const auge = (x, y, f = '#1b1a2a', r = 1.5) => o(x, y, r, f, null, 0, r * 1.3) + o(x + .5, y - .7, r * .38, '#fff');
 const suess = (c, x, y, w = 4) => auge(x - w, y, c.auge) + auge(x + w, y, c.auge) + L(`M${x - 1.3} ${y + 1.6}Q${x} ${y + 3} ${x + 1.3} ${y + 1.6}`, c.auge, 1) + o(x - w - 2, y + 2, 1.3, c.x, null, 0, .8) + o(x + w + 2, y + 2, 1.3, c.x, null, 0, .8);
 
 export const KLAR = {
+  // Weiß ist Schnee und Eis, Schwarz die Nachtschicht vom Räumdienst mit Warnlicht
+  winter: { w: { a: '#f7fcff', b: '#9fd2ee', s: '#1a3a56', x: '#3f9fd8', l: '#ffffff', rot: '#e0483e' }, b: { a: '#2b3d57', b: '#ff8a1e', s: '#070d16', x: '#ffa630', l: '#dcecf8', rot: '#ff8a1e' }, form: {
+    // Eiskristall statt Kreuz, Schnee auf der Krone
+    k: c => K(c, L('M20 16V10', c.s, 2.2) + flocke(20, 6.2, 5, c.dk ? c.l : c.x, c.s), p('M8 18.4Q8 15 12 14.8Q17 14.6 20 19.6Q23 14.6 28 14.8Q32 15 32.6 18.6Q30.4 20.6 28.6 18.8Q26.6 21.6 24.4 19.8Q22 23 20 22.6Q17.6 23 15.8 20Q13.6 21.6 11.8 19Q9.6 20.6 8 18.4Z', '#fff', c.s, 1) + L('M13 29.4H27', c.dk ? c.s : '#fff', 1.5)),
+    // Eiszapfen gegen Warnlichter
+    q: c => D(c, (x, y) => c.dk ? p(`M${x - 2.4} ${y + 2.2}V${y}Q${x - 2.4} ${y - 2.8} ${x} ${y - 2.8}Q${x + 2.4} ${y - 2.8} ${x + 2.4} ${y}V${y + 2.2}Z`, c.x, c.s) + o(x - .8, y - .8, .7, '#fff') : p(`M${x} ${y - 4.4}L${x + 2.6} ${y}L${x} ${y + 3.4}L${x - 2.6} ${y}Z`, '#a9dcf7', c.s) + L(`M${x - .2} ${y - 2.4}V${y + 1.4}`, '#fff', .9), L('M13.4 29.8L16 28.4L18.6 29.8L21.4 28.4L24 29.8L26.6 28.6', c.dk ? c.s : '#fff', 1.4)),
+    // Schneehaube auf den Zinnen, warmes Fenster
+    r: c => T(c, p('M8.4 6.6V5Q8.4 2.6 11.1 2.6Q13.8 2.6 13.8 5V8H17.2V5Q17.2 2.6 20 2.6Q22.8 2.6 22.8 5V8H26.2V5Q26.2 2.6 28.9 2.6Q31.6 2.6 31.6 5V6.6L30.4 11L28.8 8.8L27 12.6L25 9.6L22.8 11.4L20.4 9.8L18 12.8L16 9.8L13.6 11.6L11.6 9.2L10 11.4Z', '#fff', c.s, 1.1) + p('M16.8 24.4V20Q20 17.2 23.2 20V24.4Z', '#ffc94d', c.s, 1) + L('M20 18.6V24.4M16.8 22H23.2', c.s, .9) + p('M13 31.6Q14 27.8 17 29.4Q19.6 26.8 22.4 29.2Q26 27.6 27 31.6Z', '#fff', c.s, .9)),
+    // Mütze mit Bommel und Strickmuster, der Schlitz bleibt
+    b: c => B({ ...c, m: c.dk ? c.a : '#ffffff' }, o(20, 5.4, 3.1, c.dk ? c.x : '#ffffff', c.s, 1.2) + L('M18.6 4.6L19.4 5.6M21.4 4.4L20.8 5.6M20 7L20.2 6', c.dk ? c.s : c.x, .8), L('M12.8 17.4L15 15.2L17.2 17.4L19.4 15.2L21.6 17.4L23.8 15.2L26 17.4L27.6 15.8', c.rot, 1.7) + p('M11.8 20.6Q20 18 28.2 20.6Q27.4 24.4 23.6 25.4H16.4Q12.6 24.4 11.8 20.6Z', c.dk ? c.x : c.b, c.s, 1) + L('M15 20.4V24.4M18.3 19.8V25M21.7 19.8V25M25 20.4V24.4', c.s, .7)),
+    // Schal um den Hals, Ohrwärmer
+    n: c => S(c, auge(15.4, 14.6, c.dk ? '#fff' : '#10233a') + p('M18.4 22.8Q26 25.4 32.4 20.8L33 25.4Q26 30 17 27Z', c.rot, c.s, 1) + p('M27.6 25.4L32.8 24.2L34.6 32.6L30 33.4Z', c.rot, c.s, 1) + L('M21.4 24.4L20.8 27.6M25.4 24.6L25.6 27.8M29.4 23.2L30.2 26.4M30.6 29.4L33.6 28.8', '#fff', 1.2) + o(23, 11.6, 2.7, c.dk ? c.x : c.b, c.s, 1) + (c.dk ? '' : L('M27 11.6Q30 13.4 31 17.4', c.x, 1.6))),
+    // Schneemann mit Hut gegen Räumdienst mit Warnweste
+    p: c => c.dk ? A(c, kugel(c, '#e9bd95') + auge(17.8, 16.2, '#0b1420', 1) + auge(22.2, 16.2, '#0b1420', 1) + p('M12.4 13.6Q12.2 6.4 20 6.4Q27.8 6.4 27.6 13.6Z', c.a, c.s) + p('M12 11.4H28V14.6H12Z', c.l, c.s, .9) + o(20, 5.8, 2, c.l, c.s, .9), c.b, L('M13.4 25.4H26.6M12.6 29H27.4', '#fff2a8', 1.6))
+      : A(c, kugel(c, '#fff') + auge(17.6, 13.8, '#10233a', 1.1) + auge(22.4, 13.8, '#10233a', 1.1) + p('M20 15L26.6 17L20 17.4Z', '#ff8a2a', c.s, .7) + p('M15.4 9.8V3.6H24.6V9.8Z', c.s, c.s, .8) + L('M15.8 8H24.2', c.rot, 1.7) + L('M12.6 9.8H27.4', c.s, 2.2), '#fff', p('M14 21.4Q20 24.6 26 21.4L26.6 24Q20 27.4 13.4 24Z', c.rot, c.s, .9) + o(20, 28.6, 1, c.s)) } },
   zauber: { w: { a: '#fbf3dd', b: '#b3303f', s: '#3d2a12', x: '#e9b63b', l: '#fff' }, b: { a: '#4b3a78', b: '#2f9b84', s: '#130c26', x: '#c9d3e6', l: '#f1ecff' }, form: {
     // Zauberstab-Kreuz mit Stern, Mondkrone
     k: c => K(c, L('M20 16V8M16.4 10.6H23.6', c.s, 3.2) + L('M20 16V8M16.4 10.6H23.6', c.x, 1.3) + stern(20, 5, 4, c.x, c.s), L('M20 20.4V24.6', c.s, 1.2) + stern(20, 29.2, 2.2, c.x)),

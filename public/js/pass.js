@@ -8,14 +8,15 @@ const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }), T =
 
 // Themen der Reihe nach, danach von vorn. Belohnung: Zahl = Taler, sonst eine Ware aus dem Laden
 export const THEMEN = [
-  { k: 'winter', name: 'Winterdienst', frei: ['bild-schneemann', 'titel-streu', 'bild-pinguin'], gold: ['bild-eisbaer', 'bild-elch', 'titel-kaltstart', 'rahmen-frost'] },
+  { k: 'winter', name: 'Winterdienst', frei: ['bild-schneemann', 'titel-streu', 'bild-pinguin', 'design-winter'], gold: ['bild-eisbaer', 'bild-elch', 'titel-kaltstart', 'rahmen-frost'] },
   { k: 'narren', name: 'Narrenwache', frei: ['bild-krapfen', 'titel-konfetti', 'bild-clown'], gold: ['bild-hofnarr', 'bild-maske', 'titel-oberjeck', 'rahmen-konfetti'] },
   { k: 'fruehling', name: 'Frühjahrsputz', frei: ['bild-kueken', 'titel-putz', 'bild-frosch'], gold: ['bild-biene', 'bild-hase', 'titel-bluete', 'rahmen-bluete'] },
 ];
 const FREI = { 1: 10, 2: 10, 4: 10, 5: 'a', 6: 15, 8: 15, 10: 'b', 12: 20, 14: 20, 16: 25, 18: 25, 20: 'c' }, GOLD = { 1: 'a', 3: 15, 5: 15, 7: 20, 9: 20, 11: 'b', 13: 25, 15: 'c', 17: 30, 19: 55, 20: 'd' };
+// Hat ein Thema ein eigenes Design, liegt es auf Stufe 20 und das dritte Stück auf Stufe 19
 const lohn = (plan, waren) => Object.fromEntries(Object.entries(plan).map(([st, x]) => [st, typeof x === 'number' ? x : waren['abcd'.indexOf(x)]]));
 const nr = m => { const [a, b] = m.split('-').map(Number), [c, d] = ERSTE.split('-').map(Number); return (a - c) * 12 + b - d; };
-export const thema = m => { const t = THEMEN[Math.max(0, nr(m)) % THEMEN.length]; return { ...t, frei: lohn(FREI, t.frei), gold: lohn(GOLD, t.gold) }; };
+export const thema = m => { const t = THEMEN[Math.max(0, nr(m)) % THEMEN.length]; return { ...t, frei: lohn(t.frei[3] ? { ...FREI, 19: 'c', 20: 'd' } : FREI, t.frei), gold: lohn(GOLD, t.gold) }; };
 // Saison-Waren gibt es im Laden erst, wenn ihre erste Saison vorbei ist
 const AB = Object.fromEntries(THEMEN.flatMap((t, i) => [...t.frei, ...t.gold].map(w => [w, i])));
 export const istSaison = w => w in AB;

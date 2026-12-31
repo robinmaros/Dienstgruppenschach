@@ -21,10 +21,11 @@ export const BRETTER = {
   wiese: { name: 'Waldwiese', h: '#f7f0cf', d: '#83b066', mh: '#f7f0cf', md: '#83b066', rand: '#5f4427' },
   asphalt: { name: 'Asphalt', h: '#e3e9f0', d: '#6f86a3', mh: '#e3e9f0', md: '#6f86a3', rand: '#0e2a5c' },
   rollfeld: { name: 'Rollfeld', h: '#e9edf0', d: '#7f9bae', mh: '#e9edf0', md: '#7f9bae', rand: '#f2b600' },
+  eis: { name: 'Eisfläche', ware: 'design-winter', h: '#eef7fc', d: '#79abcc', mh: '#eef7fc', md: '#79abcc', rand: '#1b4263', glanz: true },
   mond: { name: 'Mondnacht', h: '#efe6da', d: '#6b75a8', mh: '#efe6da', md: '#6b75a8', rand: '#1a1022' },
 };
 export const GRUENDE = { keiner: { name: 'Schlicht' }, holz: { name: 'Holz', b: 'holz.jpg', o: .66 }, marmor: { name: 'Marmor', b: 'marmor.jpg', o: .5 }, metall: { name: 'Stahl', b: 'metall.jpg', o: .72 }, stein: { name: 'Burgstein', b: 'stein.jpg', o: .66 }, pergament: { name: 'Pergament', b: 'pergament.jpg', o: .5 },
-  zauber: { name: 'Nachtschloss', b: 'zauber.svg', o: .3 }, gefaehrten: { name: 'Weites Land', b: 'gefaehrten.svg', o: .36 }, galaxis: { name: 'Weltraum', b: 'galaxis.svg', o: .22 }, blaulicht: { name: 'Nachtschicht', b: 'blaulicht.svg', o: .18 }, flughafen: { name: 'Flughafen', b: 'flughafen.svg', o: .14 }, wald: { name: 'Sommerwald', b: 'wald.svg', o: .16 }, klinge: { name: 'Blutmond', b: 'klinge.svg', o: .2 }, anime: { name: 'Kirschblüten', b: 'anime.svg', o: .34 } };
+  zauber: { name: 'Nachtschloss', b: 'zauber.svg', o: .3 }, gefaehrten: { name: 'Weites Land', b: 'gefaehrten.svg', o: .36 }, galaxis: { name: 'Weltraum', b: 'galaxis.svg', o: .22 }, blaulicht: { name: 'Nachtschicht', b: 'blaulicht.svg', o: .18 }, flughafen: { name: 'Flughafen', b: 'flughafen.svg', o: .14 }, winter: { name: 'Winternacht', ware: 'design-winter', b: 'winter.svg', o: .2 }, wald: { name: 'Sommerwald', b: 'wald.svg', o: .16 }, klinge: { name: 'Blutmond', b: 'klinge.svg', o: .2 }, anime: { name: 'Kirschblüten', b: 'anime.svg', o: .34 } };
 const fest = (name, art, brett, satz, grund, farben, schrift) => ({ name, art, brett, satz, grund, farben, schrift });
 export const DESIGNS = {
   ...Object.fromEntries(Object.entries(FARBEN).map(([k, [n]]) => [k, fest(n, 'farbe', k, 'klassisch', 'keiner')])),
@@ -37,6 +38,7 @@ export const DESIGNS = {
   galaxis: fest('Galaxis', 'welt', 'holo', 'galaxis', 'galaxis', { bg: '#050813', fl: '#101a30', ink: '#eaf4ff', leise: '#9db4d1', linie: '#28406a', gr: '#154a86', gr2: '#1f66b5', link: '#ffd84a', auf: 'transparent', rot: '#d93636', dunkel: true }, 'Orbitron'),
   blaulicht: fest('Blaulicht', 'welt', 'asphalt', 'blaulicht', 'blaulicht', { bg: '#070d18', fl: '#121d30', ink: '#f1f6fd', leise: '#a6b8d0', linie: '#2b4166', gr: '#174a9c', gr2: '#2163c9', link: '#dcff4a', auf: 'transparent', rot: '#d8302f', dunkel: true }),
   flughafen: fest('Flughafen', 'welt', 'rollfeld', 'flughafen', 'flughafen', { bg: '#eef4f9', fl: '#ffffff', ink: '#14212d', leise: '#4d5f70', linie: '#cddae5', gr: '#1b2733', gr2: '#2f4458', link: '#0f5a92', auf: '#ffffff', rot: '#c9371f' }),
+  winter: { ...fest('Winterdienst', 'welt', 'eis', 'winter', 'winter', { bg: '#0a1626', fl: '#14263d', ink: '#f2f8ff', leise: '#a9bfd6', linie: '#2c4763', gr: '#17507f', gr2: '#226aa5', link: '#ffb648', auf: 'transparent', rot: '#d9472e', dunkel: true }), ware: 'design-winter' },
   wald: fest('Anime: Waldgeister', 'welt', 'wiese', 'wald', 'wald', { bg: '#f3f8e6', fl: '#fffdf2', ink: '#26351f', leise: '#55664a', linie: '#d3ddb9', gr: '#3f6e35', gr2: '#548a47', link: '#33632a', auf: '#fffdf2', rot: '#c4441f' }, 'Kiwi Maru'),
   klinge: fest('Anime: Dämonenjäger', 'welt', 'mond', 'klinge', 'klinge', { bg: '#120a1a', fl: '#21142d', ink: '#fbf1ee', leise: '#c4afc6', linie: '#47305a', gr: '#8f1c30', gr2: '#b32a41', link: '#ffb04a', auf: 'transparent', rot: '#d9381f', dunkel: true }, 'Bangers'),
   anime: fest('Anime: Kawaii', 'welt', 'sakura', 'anime', 'anime', { bg: '#fff5f8', fl: '#ffffff', ink: '#3b2148', leise: '#75557f', linie: '#f3cfdd', gr: '#b3376f', gr2: '#cb5288', link: '#a02c62', auf: '#ffffff', rot: '#c9301f' }, 'Mochiy Pop One'),
@@ -44,8 +46,8 @@ export const DESIGNS = {
 export const ARTEN = [['farbe', 'Einfarbig'], ['material', 'Materialien'], ['welt', 'Welten']];
 // a: Zug-Animation unabhängig von den Figuren, z: Figuren der Welten, '' = klassischer Umriss, 'c' = mit Charakter und kleinem Zeichen, 'cz' = mit Charakter ohne Zeichen
 const STANDARD = { d: 'gruen', b: '', f: '', h: '', m: 'auto', a: '', z: '' };
-// Welten, deren Figuren eine eigene Form haben; der Flughafen hat nur klassische Umrisse
-export const istWelt = satz => DESIGNS[satz]?.art === 'welt' && satz !== 'flughafen';
+// Welten, deren Figuren eine eigene Form haben; Flughafen und Winterdienst haben nur klassische Umrisse. ware: muss man sich erst verdienen
+export const istWelt = satz => DESIGNS[satz]?.art === 'welt' && !['flughafen', 'winter'].includes(satz);
 export let stil = { ...STANDARD };
 
 const klar = (c, a) => c[0] === '#' ? c + Math.round(a * 255).toString(16).padStart(2, '0') : c.replace(')', ` / ${a})`);

@@ -26,14 +26,14 @@ test('Dienstpass: Belohnungen, Goldspur rückwirkend, Preis nie voll übertroffe
   for (let i = 0; i < 6; i++) { const m = `2027-0${i + 1}`, t = thema(m), summe = x => Object.values(x).filter(y => typeof y === 'number').reduce((a, b) => a + b, 0); assert.ok(summe(t.gold) <= GOLDPREIS); for (let s = 1; s <= STUFEN; s++) assert.ok(t.frei[s] || t.gold[s], `Stufe ${s}`); }
   for (const t of THEMEN) for (const w of [...t.frei, ...t.gold]) { assert.ok(preisVon(w) > 0, w); assert.ok(besitzt(null, ...w.split('-'), new Set([w]))); }
   const G = viele(40), frei = p('a', G), jan = frei.saisons['2027-01']; assert.equal(jan.stufe, 20); assert.equal(frei.taler, 150); assert.deepEqual([...frei.waren].sort(), [...THEMEN[0].frei].sort());
-  const gold = p('a', G, { pass: { '2027-01': T + 20 * D } }); assert.equal(gold.waren.size, 7); assert.equal(gold.aus, 200); assert.equal(gold.taler, 330);
-  const zuSpaet = p('a', G, { pass: { '2027-01': T + 35 * D } }); assert.equal(zuSpaet.aus, 0); assert.equal(zuSpaet.waren.size, 3); // nach Saisonende geht nichts mehr
+  const gold = p('a', G, { pass: { '2027-01': T + 20 * D } }); assert.equal(jan.stufe, 20); assert.equal(thema('2027-01').frei[20], 'design-winter'); assert.equal(thema('2027-02').frei[20], 'bild-clown'); assert.equal(gold.waren.size, 8); assert.equal(gold.aus, 200); assert.equal(gold.taler, 330);
+  const zuSpaet = p('a', G, { pass: { '2027-01': T + 35 * D } }); assert.equal(zuSpaet.aus, 0); assert.equal(zuSpaet.waren.size, 4); // nach Saisonende geht nichts mehr
   const nichts = p('a', {}, { pass: { '2027-01': T } }); assert.equal(nichts.aus, 200); assert.equal(nichts.waren.size, 0);
   const W = berechne({}), k = konto('a', { players: { a: { name: 'A' } }, games: {}, W, L: leiter(W, T), hat: [], pokale: 0, jetzt: T, pass: { taler: 330, aus: 200 } }); assert.equal(k.stand, 130); assert.equal(k.ein.pass, 330);
 });
 test('Dienstpass: Themen wiederholen sich, Doppeltes gibt Taler', () => {
   const april = Date.UTC(2027, 3, 1, 11), r = p('a', { ...viele(40), ...viele(40, april) }, undefined, april + 40 * D);
-  assert.equal(thema('2027-04').k, 'winter'); assert.equal(r.waren.size, 3); assert.equal(r.taler, 2 * 150 + 3 * 5);
+  assert.equal(thema('2027-04').k, 'winter'); assert.equal(r.waren.size, 4); assert.equal(r.taler, 2 * 150 + 4 * 5);
 });
 test('Dienstpass: Wochenaufgaben aus den Zügen, gleiche für alle, alle Arten gibt es', () => {
   const alle = new Map(); for (let w = 0; w < 300; w++) { const l = aufgaben(w); assert.equal(l.length, 3); for (const a of l) alle.set(a[0], a); }

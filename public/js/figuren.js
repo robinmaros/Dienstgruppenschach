@@ -140,6 +140,7 @@ export const SAETZE = {
   klinge: { name: 'Klingen und Dämonen', form: KLINGE, w: { a: '#fbf3e4', d: '#cfc2ae', s: '#1d1a26', x: '#2f8fd6', licht: '#bfeaff' }, b: { a: '#9c2f45', d: '#4a1626', s: '#14080e', x: '#5a2048', licht: '#ff7a2e' } },
   blaulicht: { name: 'Blaulicht', form: BLAU, w: { a: '#ffffff', a2: '#2360b8', d: '#c5cdd8', s: '#0f1a2c', x: '#2f8bff' }, b: { a: '#4a4056', d: '#2a2430', s: '#0b080f', x: '#d3263c' } },
   flughafen: { name: 'Flughafen', form: FLUG, w: { a: '#ffffff', a2: '#cfe3f3', s: '#12263a', x: '#ffc400', l: '#2f9be8', gl: '#9ad4f7', str: '#ffffff' }, b: { a: '#2c3946', a2: '#46586a', s: '#070c12', x: '#ff6a1a', l: '#e23b3b', gl: '#6fb4d8', str: '#ffe3cf' } },
+  winter: { name: 'Winterdienst', ware: 'design-winter', ...KLAR.winter },
   anime: { name: 'Kawaii', form: ANIME, w: { a: '#fffaf2', d: '#ffd3df', s: '#7a4a62', g: '#ffcf3f', l: '#ffffff', x: '#ff86a8', auge: '#4a2b6b' }, b: { a: '#5b4a9c', d: '#3c2f74', s: '#1d1440', g: '#ffcf3f', l: '#a596ea', x: '#28bccb', auge: '#1b1a4a' } },
 };
 // Alle zwölf Figuren eines Satzes als <symbol>; v ist ein Vorsatz für die Kennungen
