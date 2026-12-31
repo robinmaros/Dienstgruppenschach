@@ -14,6 +14,7 @@ import { saisonBild } from './saisonbilder.js';
 import { pidZu, sauber, namenFehler, naechsterPreis, hiess, ersterName, vomVerwalter } from './namen.js';
 import * as Ne from './neues.js';
 import * as Me from './meldung.js';
+import * as Ab from './abstimmung.js';
 import * as Fr from './frist.js';
 import { schnitt } from './start.js';
 import * as Em from './emoji.js';
@@ -576,6 +577,35 @@ const akt = {
     };
   },
   async meldweg(v) { const [p, id] = v.split('/'); if (await frage('Meldung löschen?', 'Löschen', true)) tu({ [`players/${p}/meldung/${id}`]: null }, 'Gelöscht.'); },
+  // Abstimmungen
+  umfrageneu() {
+    if (S.admin !== ich) return; const [t, o] = Ab.umfragen(S.players, S.admin).length ? ['', ''] : Ab.THRON;
+    zeigeDlg(`<form class="meldf"><h2>Neue Abstimmung</h2><label class="feld">Frage<input name="t" required maxlength="${Ab.FRAGE}" autocomplete="off" value="${esc(t)}"></label><label class="feld">Antworten, eine pro Zeile<textarea name="o" required rows="9">${esc(o)}</textarea></label><p class="klein">Nach einem Doppelpunkt kannst du eine kurze Erklärung schreiben. Höchstens ${Ab.HOECHSTENS} Antworten.</p><label class="haken"><input type="checkbox" name="eigene" checked><span><b>Eigene Vorschläge erlauben</b></span></label><button class="b voll breit">Abstimmung starten</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const d = new FormData(e.target), t = Ab.kurz(d.get('t'), Ab.FRAGE), l = Ab.antworten(d.get('o')), kn = e.target.querySelector('.voll'); if (!t || kn.disabled) return;
+      if (!l.length || (l.length < 2 && !d.get('eigene'))) return toast('Gib bitte mindestens zwei Antworten ein.');
+      kn.disabled = true;
+      if (await tu({ [`players/${ich}/umfrage/${neueId()}`]: { t, o: Object.fromEntries(l.map((x, i) => ['a' + i, x])), ...(d.get('eigene') ? { eigene: true } : {}), ts: store.TS } }, 'Die Abstimmung läuft.')) { dlg.close(); location.hash = 'abstimmung'; } else kn.disabled = false;
+    };
+  },
+  stimme(v) {
+    const [id, k] = v.split('/'), u = Ab.umfragen(S.players, S.admin).find(x => x.id === id); if (!u || u.ende || !u.o.some(x => x.k === k)) return toast('Das ging nicht mehr. Der Stand hat sich inzwischen geändert.');
+    tu({ [`players/${ich}/stimme/${id}/${k}`]: S.players[ich]?.stimme?.[id]?.[k] ? null : true });
+  },
+  vorschlag(id) {
+    const frei = () => { const u = Ab.umfragen(S.players, S.admin).find(x => x.id === id); return u && !u.ende && u.eigene && u.o.filter(x => x.von === ich).length < Ab.VORSCHLAEGE; };
+    if (!frei()) return toast(`Mehr als ${Ab.VORSCHLAEGE} eigene Vorschläge gehen nicht.`);
+    zeigeDlg(`<form class="meldf"><h2>Eigener Vorschlag</h2><label class="feld">Was schlägst du vor?<textarea name="t" required rows="4" maxlength="${Ab.TEXT}"></textarea></label><p class="klein">Alle sehen den Vorschlag sofort und können dafür stimmen. Dass er von dir ist, sieht nur der Verwalter.</p><button class="b voll breit">Vorschlagen</button></form>`);
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const t = Ab.kurz(new FormData(e.target).get('t'), Ab.TEXT), kn = e.target.querySelector('.voll'); if (!t || kn.disabled) return;
+      if (!frei()) { dlg.close(); return toast('Die Abstimmung ist inzwischen beendet.'); }
+      kn.disabled = true; const k = 'v' + neueId();
+      if (await tu({ [`players/${ich}/vorschlag/${id}/${k}`]: { t, ts: store.TS }, [`players/${ich}/stimme/${id}/${k}`]: true }, 'Dein Vorschlag steht drin, deine Stimme hat er schon.')) dlg.close(); else kn.disabled = false;
+    };
+  },
+  async vorschlagweg(v) { const [p, id, k] = v.split('/'); if ((p === ich || S.admin === ich) && await frage('Vorschlag löschen?', 'Löschen', true, 'Die Stimmen dafür zählen dann nicht mehr.')) tu({ [`players/${p}/vorschlag/${id}/${k}`]: null }, 'Gelöscht.'); },
+  async umfrageende(id) { if (await frage('Abstimmung beenden?', 'Beenden', false, 'Danach kann niemand mehr abstimmen. Das Ergebnis siehst weiterhin nur du.')) tu({ [`players/${S.admin}/umfrage/${id}/ende`]: store.TS }, 'Beendet.'); },
+  async umfrageweg(id) { if (await frage('Abstimmung löschen?', 'Löschen', true, 'Das Ergebnis ist dann weg.')) tu({ [`players/${S.admin}/umfrage/${id}`]: null }, 'Gelöscht.'); },
   async meldkopie() { try { await navigator.clipboard.writeText(Me.alsText(Me.meldungen(S.players))); toast('Alles Offene ist kopiert, ohne Namen.'); } catch { toast('Kopieren ist hier nicht möglich.'); } },
   schenken(p) {
     const leute = aktive().filter(q => q !== ich || S.admin === ich).sort((a, b) => name(a).localeCompare(name(b), 'de'));
@@ -1063,6 +1093,7 @@ function hinweise() {
   const l = [], nM = neueMeldungen(), nA = neueAntworten();
   if (nM || nA) l.push(`<li class="ruf"><div><b>${nM ? nM === 1 ? 'Eine neue Meldung' : `${nM} neue Meldungen` : nA === 1 ? 'Antwort auf deine Meldung' : `${nA} Antworten auf deine Meldungen`}</b><p>Ideen und Fehler</p></div><div class="reihe"><a class="b voll" href="#ideen">Ansehen</a></div></li>`);
   if (dienst() && !meinGeraet() && !merke.get('pushspaeter') && (Pu.kann() ? Notification.permission !== 'denied' : Pu.apfel())) l.push(`<li class="ruf"><div><b>Benachrichtigungen</b><p>Erfahre sofort, wenn du dran bist, auch bei geschlossener App.</p></div><div class="reihe"><button class="b" data-a="pushspaeter">Nicht jetzt</button><button class="b voll" data-a="pushhilfe">Einschalten</button></div></li>`);
+  for (const u of Ab.umfragen(S.players, S.admin)) if (!u.ende && !Ab.meine(S.players, ich, u).length) l.push(`<li class="ruf"><div><b>Abstimmung</b><p>${esc(u.t)}</p></div><div class="reihe"><a class="b voll" href="#abstimmung">Abstimmen</a></div></li>`);
   for (const [id, t] of Object.entries(turniere())) {
     if (t.status === 'offen' && !S.players[ich]?.dabei?.[id]) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Jeder gegen jeden, ${gemeldetFuer(id).length} angemeldet</p></div><div class="reihe"><button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button></div></li>`);
     if (t.status === 'laeuft' && t.dabei?.[ich]) { const n = Eh.turnierStand(t, W).paare.filter(p => !p.g && (p.a === ich || p.b === ich)).length; if (n) l.push(`<li class="ruf"><div><b>${esc(t.name)}</b><p>Dir ${n === 1 ? 'fehlt noch 1 Partie' : `fehlen noch ${n} Partien`}</p></div><div class="reihe"><a class="b" href="#turnier">Zum Turnier</a></div></li>`); }
@@ -1092,7 +1123,7 @@ function vSpielen() {
     ${ges.length ? `<h2>Gesucht</h2><p class="klein">Wer sie als Nächstes in einer gewerteten Partie schlägt, kassiert das Kopfgeld.</p><div class="steckbriefe">${ges.map(steckbrief).join('')}</div>` : ''}
     ${wettListe()}${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>${Ta.wettbar(g) && !S.players[ich]?.taler?.wette?.[id] ? 'Wetten offen' : `Zug ${Math.floor(g.n / 2) + 1}`}</small></li>`).join('')}</ul>` : ''}
   </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${pbild(p, '', true)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${beiname(p)}${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
-  <button class="b breit" data-a="einladen">Link teilen</button><a class="b breit" href="#ideen">Idee vorschlagen oder Fehler melden</a></section></main>`;
+  <button class="b breit" data-a="einladen">Link teilen</button><a class="b breit" href="#ideen">Idee vorschlagen oder Fehler melden</a>${S.admin === ich || Ab.umfragen(S.players, S.admin).some(u => !u.ende) ? '<a class="b breit" href="#abstimmung">Abstimmung</a>' : ''}</section></main>`;
 }
 akt.einladen = () => teile('Komm in unser Dienstgruppenschach! Den Gruppencode bekommst du von mir.');
 
@@ -1445,7 +1476,7 @@ function render() {
   } else {
     offen = null;
     const y = scrollY;
-    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
+    app.innerHTML = `<div id="kopf">${kopf(m ? '' : h === 'elo' || h === 'turnier' ? 'rangliste' : h === 'auszug' ? 'laden' : h)}</div>` + (m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'laden' ? vLaden() : h === 'auszug' ? vAuszug() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu) scrollTo(0, y);
@@ -1486,6 +1517,24 @@ function melde() {
   if (n) navigator.setAppBadge?.(n).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
 }
 
+// ---------- Abstimmungen ----------
+function vAbstimmung() {
+  const chef = S.admin === ich, l = Ab.umfragen(S.players, S.admin).filter(u => chef || !u.ende);
+  const eine = u => {
+    const mein = Ab.meine(S.players, ich, u), e = chef ? Ab.ergebnis(S.players, u) : null, max = chef ? Math.max(1, ...Object.values(e.je).map(x => x.length)) : 1;
+    const zeile = x => {
+      const an = mein.includes(x.k), wer = e?.je[x.k];
+      return `<li><button type="button" class="wahlk" data-a="stimme" data-v="${esc(`${u.id}/${x.k}`)}" aria-pressed="${an}"${u.ende ? ' disabled' : ''}><i aria-hidden="true">${an ? '✓' : ''}</i><span><b>${esc(x.t)}</b>${x.d ? `<small>${esc(x.d)}</small>` : ''}${x.von ? `<small>${x.von === ich ? 'Dein Vorschlag' : chef ? `Vorschlag von ${nm(x.von)}` : 'Vorschlag aus der Gruppe'}</small>` : ''}</span></button>
+        ${chef ? `<div class="stand"><span class="balk"><i style="width:${wer.length / max * 100}%"></i></span><b>${wer.length}</b>${wer.length ? `<small>${wer.map(nm).join(', ')}</small>` : ''}</div>` : ''}
+        ${x.von && (chef || x.von === ich) && !u.ende ? `<button class="b" data-a="vorschlagweg" data-v="${esc(`${x.von}/${u.id}/${x.k}`)}">Vorschlag löschen</button>` : ''}</li>`;
+    };
+    return `<section class="umfrage"><h2>${esc(u.t)}</h2>${u.ende ? `<p>Beendet ${wann(u.ende)}.</p>` : `<p>${mein.length ? 'Deine Stimme ist gespeichert. Du kannst sie jederzeit ändern.' : 'Tippe an, was dir gefällt. Du kannst auch mehrere Antworten wählen.'}</p>`}
+      ${chef ? `<p class="nurich">${e.leute.length} von ${aktive().length} haben abgestimmt. Zahlen und Namen siehst nur du.</p>` : ''}<ul>${u.o.map(zeile).join('')}</ul>
+      ${u.eigene && !u.ende ? `<button class="b voll breit" data-a="vorschlag" data-v="${esc(u.id)}">Eigenen Vorschlag machen</button>` : ''}
+      ${chef ? `<div class="reihe links">${u.ende ? '' : `<button class="b" data-a="umfrageende" data-v="${esc(u.id)}">Beenden</button>`}<button class="b" data-a="umfrageweg" data-v="${esc(u.id)}">Löschen</button></div>` : ''}</section>`;
+  };
+  return `<main><h1>Abstimmung</h1><p class="klein">Die anderen sehen weder das Ergebnis noch, wer abgestimmt hat. Nur der Verwalter sieht, wer wofür gestimmt hat.</p>${chef ? '<p><button class="b" data-a="umfrageneu">Neue Abstimmung</button></p>' : ''}${l.map(eine).join('') || '<p class="leer">Gerade läuft keine Abstimmung.</p>'}</main>`;
+}
 // ---------- Anmeldung ----------
 async function login(fehler) {
   const mitglied = await store.istMitglied(), neuGruppe = !mitglied && !await store.gegruendet();
