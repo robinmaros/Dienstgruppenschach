@@ -5,6 +5,10 @@ const member = `auth != null && root.child('members').child(auth.uid).exists() &
 const me = `root.child('sessions').child(auth.uid).child('pid').val()`;
 const player = `${member} && root.child('sessions').child(auth.uid).exists() && root.child('pins').child(${me}).val() === root.child('sessions').child(auth.uid).child('pin').val()`;
 const admin = `(${player} && root.child('admin').val() === ${me})`;
+// Stellvertreter: ernennt nur der Verwalter. Sie verwalten alle außer ihm selbst, bei ihm dürfen sie nur Geschenke, Titel und Turniere ablegen
+const stellv = `(${player} && root.child('vertreter').child(${me}).val() === true)`;
+const chef = `$pid === root.child('admin').val()`, nichtChef = `$pid !== root.child('admin').val()`;
+const leitet = `(root.child('admin').val() === ${me} || root.child('vertreter').child(${me}).val() === true)`;
 const self = `auth != null && auth.uid === $uid`;
 const o = f => `data.child('${f}').val()`, n = f => `newData.child('${f}').val()`;
 const same = (...f) => f.map(x => `${n(x)} === ${o(x)}`).join(' && ');
@@ -61,24 +65,29 @@ const confirm = all(`data.exists()`, `${o('status')} === 'pending'`, isPlayer,
   any(`!newData.exists()`, all(`${o('by')} !== ${me}`, `${n('status')} === 'done'`, same('kind', 'w', 'b', 'res', 'by', 'end'))));
 
 // Verwalter: löschen oder Eingetragenes bestätigen, aber keine Partie verändern
-const verwalten = all(`root.child('admin').val() === ${me}`, `data.exists()`,
+const verwalten = all(leitet, `data.exists()`,
   any(`!newData.exists()`, all(`${o('status')} === 'pending' && ${n('status')} === 'done'`, same('kind', 'w', 'b', 'res', 'by', 'end'))));
+
+// Vergabe durch Stellvertreter: nur im eigenen Namen, nicht an sich selbst, fremde Einträge bleiben
+const vergabe = { $id: { '.write': all(stellv, chef, `!data.exists() || ${o('von')} === ${me}`, `!newData.exists() || (${n('von')} === ${me} && ${n('an')} !== ${me})`) } };
 
 const rules = { rules: {
   code: { '.write': `auth != null && !data.exists() && newData.isString() && newData.val().length === 64` },
   founded: { '.read': 'auth != null', '.write': `auth != null && !data.exists() && newData.val() === true && newData.parent().child('code').exists()` },
   members: { $uid: { '.read': self, '.write': self, '.validate': `newData.val() === root.child('code').val()` } },
   admin: { '.read': member, '.write': `${player} && !data.exists() && newData.val() === ${me}` },
-  pins: { $pid: { '.write': any(`${member} && !data.exists()`, `${admin} && !newData.exists()`), '.validate': `newData.isString() && newData.val().length === 64` } },
+  vertreter: { '.read': member, $pid: { '.write': `${admin} && ${nichtChef} && (!newData.exists() || (newData.val() === true && root.child('players').child($pid).exists()))` } },
+  pins: { $pid: { '.write': any(`${member} && !data.exists()`, `${admin} && !newData.exists()`, `${stellv} && ${nichtChef} && !newData.exists()`), '.validate': `newData.isString() && newData.val().length === 64` } },
   sessions: { $uid: { '.read': self, '.write': self, '.validate': `newData.hasChildren(['pid', 'pin']) && newData.child('pin').val() === root.child('pins').child(newData.child('pid').val()).val()` } },
   players: { '.read': member, $pid: {
-    '.write': any(`${player} && ${me} === $pid && newData.exists()`, `${admin} && newData.exists()`),
+    '.write': any(`${player} && ${me} === $pid && newData.exists()`, `${admin} && newData.exists()`, `${stellv} && ${nichtChef} && newData.exists()`),
+    turnier: { '.write': `${stellv} && ${chef}` }, taler: { geschenk: vergabe, verleih: vergabe },
     '.validate': `newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 24` } },
   presence: { '.read': member, $pid: { $uid: { '.write': `${self} && (!newData.exists() || (${player} && ${me} === $pid))`, '.validate': 'newData.val() === true' } } },
   offers: { '.read': member, $id: {
     '.write': `${player} && ` + any(
       `!data.exists() && ${n('from')} === ${me}`,
-      `data.exists() && !newData.exists() && (${o('from')} === ${me} || ${o('to')} === ${me} || root.child('admin').val() === ${me} || newData.parent().parent().child('games').child($id).exists())`),
+      `data.exists() && !newData.exists() && (${o('from')} === ${me} || ${o('to')} === ${me} || ${leitet} || newData.parent().parent().child('games').child($id).exists())`),
     '.validate': all(`${n('to')} === '*' || root.child('players').child(${n('to')}).exists()`, `${n('to')} !== ${n('from')}`,
       `newData.child('col').val().matches(/^[wbr]$/)`, `newData.child('tc').isNumber() && ${n('tc')} >= 0 && newData.child('inc').isNumber() && ${n('inc')} >= 0`, `${n('ts')} === now`) } },
   games: { '.read': member, $id: {
@@ -87,4 +96,5 @@ const rules = { rules: {
       `!newData.child('res').exists() || newData.child('res').val().matches(/^(1-0|0-1|1\\/2-1\\/2)$/)`,
       `!newData.child('moves').exists() || (newData.child('moves').isString() && ${n('moves')}.length < 6000)`) } },
 } };
-writeFileSync('database.rules.json', JSON.stringify(rules, null, 2) + '\n');
+// Die Kopie in public/ kopiert der Verwalter in der App
+for (const f of ['database.rules.json', 'public/regeln.txt']) writeFileSync(f, JSON.stringify(rules, null, 2) + '\n');

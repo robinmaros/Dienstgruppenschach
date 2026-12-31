@@ -111,4 +111,24 @@ test('Regeln', async t => {
     await a.up({ 'pins/ben': null }); await nein(b.up({ 'players/ben/name': 'Ben' }), 'alte Sitzung gilt weiter');
     await b.up({ 'pins/ben': P('7') }); await b.up({ ['sessions/' + b.uid]: { pid: 'ben', pin: P('7') } });
   });
+  await t.test('Stellvertreter', async () => {
+    const gabe = (von, an) => ({ an, n: 50, grund: 'Danke', ts: TS(), von });
+    await nein(b.up({ 'vertreter/ben': true }), 'sich selbst ernennen'); await nein(b.up({ 'pins/cem': null }), 'noch ohne Rechte');
+    await nein(b.up({ 'players/anna/taler/geschenk/g1': gabe('ben', 'cem') }), 'noch ohne Rechte');
+    await nein(a.up({ 'vertreter/gibtsnicht': true })); await a.up({ 'vertreter/ben': true }); assert.equal(await c.get('vertreter/ben'), true);
+    // was geht
+    await b.up({ 'players/anna/taler/geschenk/g1': gabe('ben', 'cem'), 'players/anna/taler/verleih/v1': { an: 'cem', ware: 'titel-beta', grund: 'Danke', ts: TS(), von: 'ben' } });
+    await b.up({ 'players/anna/turnier/t1': { name: 'T', status: 'offen', neu: TS() }, 'players/ben/dabei/t1': true }); await b.up({ 'players/anna/turnier/t1': null });
+    await b.up({ 'players/cem/name': 'cem2' }); await b.up({ 'players/cem/name': 'cem' });
+    await c.up({ 'games/sv': { kind: 'real', status: 'pending', w: 'cem', b: 'anna', by: 'cem', res: '1-0', end: TS() } });
+    const g = await b.get('games/sv'); await nein(b.up({ 'games/sv': { ...g, status: 'done', res: '0-1' } }), 'Ergebnis umdrehen'); await b.up({ 'games/sv': { ...g, status: 'done' } }); await b.up({ 'games/sv': null });
+    // was nicht geht
+    await nein(b.up({ 'players/anna/taler/geschenk/g2': gabe('ben', 'ben') }), 'sich selbst beschenken'); await nein(b.up({ 'players/anna/taler/geschenk/g2': gabe('anna', 'cem') }), 'im Namen des Verwalters');
+    await a.up({ 'players/anna/taler/geschenk/g3': gabe('anna', 'cem') }); await nein(b.up({ 'players/anna/taler/geschenk/g3': null }), 'fremdes Geschenk löschen'); await b.up({ 'players/anna/taler/geschenk/g1': null });
+    await nein(b.up({ 'pins/anna': null }), 'PIN des Verwalters'); await nein(b.up({ 'players/anna/name': 'Doof' })); await nein(b.up({ 'players/anna/push': { url: 'x' } })); await nein(b.up({ 'players/anna/taler/kauf/x': 1 }));
+    await nein(b.up({ 'vertreter/cem': true }), 'weitere ernennen'); await nein(b.up({ admin: 'ben' })); await nein(c.up({ 'pins/ben': null }));
+    // PIN zurücksetzen und wieder entlassen
+    await b.up({ 'pins/cem': null }); await c.up({ 'pins/cem': P('3') });
+    await a.up({ 'vertreter/ben': null }); await nein(b.up({ 'players/cem/name': 'x' })); await nein(b.up({ 'pins/cem': null })); await nein(b.up({ 'players/anna/turnier/t1': { name: 'T' } }));
+  });
 });

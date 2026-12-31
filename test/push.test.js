@@ -28,7 +28,7 @@ test('App und Weiterleiter zusammen, fremde Ziele und fremde Seiten werden abgew
   assert.equal((await dienst.fetch(new Request('https://dienst.example/', { method: 'POST', headers: { Origin: 'https://fremd.example' }, body: '[]' }), env)).status, 403);
 });
 test('Der Code zum Kopieren ist der Weiterleiter und läuft ohne eingestellte Variable', async () => {
-  const lies = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(lies('../public/weiterleiter.txt'), lies('../push-dienst/src/index.js'));
+  const lies = f => readFileSync(new URL(f, import.meta.url), 'utf8'); assert.equal(lies('../public/weiterleiter.txt'), lies('../push-dienst/src/index.js')); assert.equal(lies('../public/regeln.txt'), lies('../database.rules.json'));
   const r = await dienst.fetch(new Request('https://dienst.example/')); assert.equal((await r.json()).dienst, 'schach-push'); assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://robinmaros.github.io');
   const von = Origin => dienst.fetch(new Request('https://dienst.example/', { method: 'POST', headers: { Origin }, body: '[]' }), {}); assert.equal((await von('https://robinmaros.github.io')).status, 200); assert.equal((await von('https://fremd.example')).status, 403);
 });

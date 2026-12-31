@@ -120,11 +120,11 @@ export function wetten(players, games) {
 // Nur was beim Verwalter eingetragen ist, zählt; alle können die Liste sehen
 export const GESCHENK_MAX = 200;
 export const geschenke = (players, admin) => Object.entries(players?.[admin]?.taler?.geschenk || {}).filter(([, x]) => x?.n > 0 && players[x.an])
-  .map(([id, x]) => ({ id, an: x.an, n: Math.min(GESCHENK_MAX, Math.floor(x.n)), grund: String(x.grund || '').slice(0, 60), ts: x.ts })).sort((a, b) => b.ts - a.ts);
+  .map(([id, x]) => ({ id, an: x.an, n: Math.min(GESCHENK_MAX, Math.floor(x.n)), grund: String(x.grund || '').slice(0, 60), ts: x.ts, von: players[x.von] ? x.von : admin })).sort((a, b) => b.ts - a.ts);
 
 // Verliehene Titel stehen ebenfalls beim Verwalter, unter taler/verleih/<id> = { an, ware, grund, ts }
 export const verliehen = (players, admin) => Object.entries(players?.[admin]?.taler?.verleih || {}).filter(([, x]) => NUR_ADMIN.has(x?.ware) && players[x.an])
-  .map(([id, x]) => ({ id, an: x.an, ware: x.ware, grund: String(x.grund || '').slice(0, 60), ts: x.ts || 0 })).sort((a, b) => b.ts - a.ts);
+  .map(([id, x]) => ({ id, an: x.an, ware: x.ware, grund: String(x.grund || '').slice(0, 60), ts: x.ts || 0, von: players[x.von] ? x.von : admin })).sort((a, b) => b.ts - a.ts);
 
 // Untereinander: Taler aus eigener Tasche (höchstens GABE_AM_TAG pro Tag) oder eine Ware aus dem Laden.
 // Was nicht zählt (über der Grenze, Ware schon vorhanden), wird auch nicht abgezogen.

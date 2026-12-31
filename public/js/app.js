@@ -55,6 +55,11 @@ const gaben = () => gabenC ??= (l => {
 // Der Dienstpass wird für andere nur berechnet, wenn sie etwas daraus tragen oder beschenkt werden sollen
 let passC = {};
 const passVon = p => passC[p] ??= Ps.pass(p, { W, t: S.players[p]?.taler, jetzt: store.now() });
+// Stellvertreter ernennt der Verwalter. Die Datenbank-Regeln setzen dieselben Grenzen: Sein Konto bleibt für sie tabu
+let vertreterGeht = null; // null: noch nicht geladen, false: die neuen Regeln fehlen noch
+const vertritt = p => p !== S.admin && S.vertreter?.[p] === true && !!S.players[p];
+const leitung = () => !!ich && (S.admin === ich || vertritt(ich));
+const darfBei = p => S.admin === ich || (vertritt(ich) && p !== S.admin); // Verwaltung dieser Person
 const verliehen = p => Ta.verliehen(S.players, S.admin).filter(x => x.an === p).map(x => x.ware);
 const warenVon = (p, mitPass) => mitPass ? new Set([...gaben().waren[p] || [], ...verliehen(p), ...passVon(p).waren]) : new Set([...gaben().waren[p] || [], ...verliehen(p)]);
 const an = p => { const t = S.players[p]?.taler; return Ta.traegt(t, warenVon(p, ['bild', 'rahmen', 'titel'].some(r => Ps.istSaison(`${r}-${t?.an?.[r]}`)))); };
@@ -412,6 +417,18 @@ const akt = {
     try { await navigator.clipboard.writeText(c.pgn()); toast('PGN kopiert, z. B. zur Analyse bei Lichess.'); } catch { toast('Kopieren ist hier nicht möglich.'); }
   },
   async loeschen(id) { if (await frage('Partie endgültig löschen? Die Rangliste wird neu berechnet.', 'Löschen', true) && await tu({ ['games/' + id]: null }, 'Gelöscht.')) location.hash = 'partien'; },
+  async vertreter(p) { // nur Verwalter
+    if (vertritt(p)) { if (await frage(`${name(p)} ist dann nicht mehr Stellvertreter. Schon vergebene Taler und Titel bleiben.`, 'Beenden', true)) tu({ [`vertreter/${p}`]: null }, `${name(p)} ist nicht mehr Stellvertreter.`); return; }
+    const id = CONFIG?.projectId, fehlt = vertreterGeht === false;
+    zeigeDlg(`<form><h2>${nm(p)} als Stellvertreter?</h2><p><b>Darf:</b> Taler und Titel vergeben, Turniere leiten, Ergebnisse bestätigen, Partien und Chatnachrichten löschen, Meldungen beantworten, Namen ändern, PINs zurücksetzen und Leute ausblenden.</p><p><b>Darf nicht:</b> dein Konto anfassen, sich selbst beschenken, den Gruppencode oder die Benachrichtigungen ändern und weitere Stellvertreter ernennen.</p><p class="klein">Wer eine PIN zurücksetzt, kann danach selbst eine neue festlegen und sich als diese Person anmelden. Nimm also jemanden, dem alle vertrauen.</p>
+      ${fehlt ? `<p>Vorher braucht die Datenbank einmal neue Regeln:</p><ol class="schritte"><li>Kopiere die Regeln.<button type="button" class="b breit" id="rkop">Regeln kopieren</button></li><li>Öffne Firebase und melde dich an. Du landest bei den Regeln.<a class="b breit" target="_blank" rel="noopener" href="https://console.firebase.google.com/project/${esc(id)}/database/${esc(id)}-default-rtdb/rules">Firebase öffnen</a></li><li>Tippe in den Text, wähle <b>alles</b> aus, lösche es und füge die kopierten Regeln ein. Dann auf <b>Veröffentlichen</b> tippen.</li><li>Komm hierher zurück und tippe unten auf den Knopf.</li></ol><p class="klein">Spieler, Partien und Taler bleiben dabei unverändert.</p>` : ''}<p class="fehler" role="alert"></p><button class="b voll breit">Zum Stellvertreter machen</button></form>`);
+    if (fehlt) { const text = fetch('regeln.txt').then(x => { if (!x.ok) throw 0; return x.text(); }); text.catch(() => {}); $('#rkop').onclick = async e => { const k = e.target; try { await navigator.clipboard.writeText(await text); k.textContent = 'Kopiert ✓'; } catch { k.textContent = 'Kopieren hat nicht geklappt'; } }; }
+    const fo = dlg.querySelector('form'); fo.onsubmit = async e => {
+      e.preventDefault(); const f = fo.querySelector('.fehler'); f.textContent = '';
+      try { await store.update({ [`vertreter/${p}`]: true }); } catch (x) { f.textContent = /permission/i.test(x.message) ? 'Die neuen Regeln sind noch nicht aktiv. Prüfe, ob du alles ersetzt und auf Veröffentlichen getippt hast.' : 'Das hat nicht geklappt. Prüfe deine Verbindung.'; return; }
+      if (vertreterGeht === false) vertreterAbo(); dlg.close(); toast(`${name(p)} ist jetzt Stellvertreter.`);
+    };
+  },
   async pinweg(p) { if (await frage(`PIN von ${name(p)} zurücksetzen? Danach wird bei der nächsten Anmeldung eine neue festgelegt.`, 'Zurücksetzen', true)) tu({ ['pins/' + p]: null }, 'PIN zurückgesetzt.'); },
   aus: p => tu({ ['players/' + p]: { ...S.players[p], off: S.players[p].off ? null : true } }, S.players[p].off ? 'Wieder eingeblendet.' : 'Ausgeblendet.'),
   tour,
@@ -470,10 +487,10 @@ const akt = {
     };
   },
   // Verwalter: alles als Datei. PINs und Gruppencode sind für niemanden lesbar, Push-Zugänge gehören nicht in eine Datei
-  neues() { zeigNeues(Ne.neuSeit(0, 0, S.admin === ich), 'Was ist neu?'); },
+  neues() { zeigNeues(Ne.neuSeit(0, 0, leitung()), 'Was ist neu?'); },
   sicherung() {
     const players = Object.fromEntries(Object.entries(S.players).map(([p, { geraete, push, reakt, schaut, chat, ...x }]) => [p, x]));
-    const tag = new Date().toLocaleDateString('sv-SE'), text = JSON.stringify({ app: 'Dienstgruppenschach', erstellt: new Date().toISOString(), admin: S.admin, players, games: S.games }, null, 1);
+    const tag = new Date().toLocaleDateString('sv-SE'), text = JSON.stringify({ app: 'Dienstgruppenschach', erstellt: new Date().toISOString(), admin: S.admin, vertreter: S.vertreter, players, games: S.games }, null, 1);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `schach-sicherung-${tag}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
     merke.set('sicherung', Date.now()); toast(`Gesichert: ${Object.keys(players).length} Spieler, ${Object.keys(S.games).length} Partien.`); render();
   },
@@ -538,11 +555,11 @@ const akt = {
       e.preventDefault(); const d = new FormData(e.target), t = Me.text(d.get('t')), art = d.get('art'), kn = e.target.querySelector('.voll'); if (!t || kn.disabled) return; kn.disabled = true;
       // Das Fenster bleibt bei einem Fehlschlag offen, damit der Text nicht verloren geht
       if (!await tu({ [`players/${ich}/meldung/${neueId()}`]: { art, t, ts: store.TS, v, g, ...(p ? { p } : {}) } })) { kn.disabled = false; return; }
-      dlg.close(); toast('Danke, ist angekommen!', 'Ansehen', () => location.hash = 'ideen'); if (S.admin) sag('idee', S.admin, art === 'idee' ? 'Neue Idee' : 'Neuer Fehler', `${name(ich)}: ${t.slice(0, 80)}`, 'ideen');
+      dlg.close(); toast('Danke, ist angekommen!', 'Ansehen', () => location.hash = 'ideen'); sag('idee', aktive().filter(p => p !== ich && (p === S.admin || vertritt(p))), art === 'idee' ? 'Neue Idee' : 'Neuer Fehler', `${name(ich)}: ${t.slice(0, 80)}`, 'ideen');
     };
   },
   antworten(v) {
-    const x = Me.meldungen(S.players).find(x => `${x.von}/${x.id}` === v); if (!x || S.admin !== ich) return;
+    const x = Me.meldungen(S.players).find(x => `${x.von}/${x.id}` === v); if (!x || !darfBei(x.von)) return;
     const marke = 'meldung-' + x.id, lohn = S.players[S.admin].taler?.geschenk?.[marke], tw = x.art === 'fehler' ? 'titel-jaeger' : 'titel-ideen', hatT = verliehen(x.von).includes(tw);
     zeigeDlg(`<form class="meldf"><h2>${Me.ART[x.art]} von ${nm(x.von)}</h2><p class="mtext">${esc(x.t)}</p><fieldset><legend>Was passiert damit?</legend>${wahl('st', Object.entries(Me.STAND), x.st || 'geplant')}</fieldset><label class="feld">Antwort, wenn du magst<textarea name="a" rows="3" maxlength="${Me.MAX}">${esc(x.a)}</textarea></label>${x.von === ich ? '' : lohn ? `<p class="klein">Schon belohnt mit ${lohn.n} Talern.</p>` : `<fieldset><legend>Belohnung</legend>${wahl('lohn', [[0, 'Keine'], [25, '25'], [50, '50'], [100, '100']], 0)}</fieldset>${hatT ? '' : `<label class="haken"><input type="checkbox" name="titel"><span><b>Titel „${Ta.TITEL[wareTeil(tw)[1]][0]}“ verleihen</b></span></label>`}`}<button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = async e => {
@@ -554,7 +571,7 @@ const akt = {
   async meldweg(v) { const [p, id] = v.split('/'); if (await frage('Meldung löschen?', 'Löschen', true)) tu({ [`players/${p}/meldung/${id}`]: null }, 'Gelöscht.'); },
   async meldkopie() { try { await navigator.clipboard.writeText(Me.alsText(Me.meldungen(S.players))); toast('Alles Offene ist kopiert, ohne Namen.'); } catch { toast('Kopieren ist hier nicht möglich.'); } },
   schenken(p) {
-    const leute = aktive().sort((a, b) => name(a).localeCompare(name(b), 'de'));
+    const leute = aktive().filter(q => q !== ich || S.admin === ich).sort((a, b) => name(a).localeCompare(name(b), 'de'));
     zeigeDlg(`<form class="verl"><h2>Taler und Titel vergeben</h2><fieldset><legend>An wen?</legend><button type="button" class="b" id="alle">Alle auswählen</button><div class="leutew">${leute.map(q => `<label><input type="checkbox" name="p" value="${esc(q)}"${q === p ? ' checked' : ''}><span>${nm(q)}</span></label>`).join('')}</div></fieldset>
       <label class="feld">Titel<select name="ware"><option value="">Kein Titel</option>${[...Ta.NUR_ADMIN].map(w => `<option value="${w}">${Ta.TITEL[wareTeil(w)[1]][0]}</option>`).join('')}</select></label>
       <label class="feld">Taler für jeden<input name="n" type="number" inputmode="numeric" min="0" max="${Ta.GESCHENK_MAX}" step="1" value="50"></label><label class="feld">Wofür?<input name="g" required maxlength="60" autocomplete="off" placeholder="Danke fürs Testen"></label><p class="klein">Jeder bekommt beim nächsten Öffnen ein Fenster dazu. Alle sehen es mit Grund im Laden unter „Vom Verwalter“. Taler höchstens ${Ta.GESCHENK_MAX} auf einmal.</p><p class="fehler" role="alert"></p><button class="b voll breit">Vergeben</button></form>`);
@@ -567,7 +584,7 @@ const akt = {
     };
   },
   async verleihweg(id) { if (await frage('Titel wieder wegnehmen?', 'Wegnehmen', true)) tu({ [`players/${S.admin}/taler/verleih/${id}`]: null }, 'Weggenommen.'); },
-  async geschenkweg(id) { if (await frage('Geschenk zurücknehmen?', 'Zurücknehmen', true)) tu({ [`players/${ich}/taler/geschenk/${id}`]: null }, 'Zurückgenommen.'); },
+  async geschenkweg(id) { if (await frage('Geschenk zurücknehmen?', 'Zurücknehmen', true)) tu({ [`players/${S.admin}/taler/geschenk/${id}`]: null }, 'Zurückgenommen.'); },
   wette(f) {
     const id = offen, g = S.games[id], p = g[f], st = konto().stand, q = Ta.quote(elo(p), elo(g[f === 'w' ? 'b' : 'w'])), max = Math.min(st, Ta.WETT_MAX);
     if (max < 1) return toast('Du hast gerade keine Taler.', 'Zum Laden', () => location.hash = 'laden');
@@ -583,16 +600,16 @@ const akt = {
   turnierneu() {
     zeigeDlg(`<form><h2>Neues Turnier</h2><label class="feld">Name<input name="n" required maxlength="40" autocomplete="off" value="Turnier ${esc(Eh.monatsname(Eh.monat(store.now())))}"></label><p class="klein">Jeder spielt einmal gegen jeden, online oder am Brett. Erst melden sich alle an, dann startest du.</p><button class="b voll breit">Anmeldung öffnen</button></form>`);
     dlg.querySelector('form').onsubmit = async e => { e.preventDefault(); const n = new FormData(e.target).get('n').trim(), id = neueId(); dlg.close();
-      if (n && await tu({ [`players/${ich}/turnier/${id}`]: { name: n, status: 'offen', neu: store.TS }, [`players/${ich}/dabei/${id}`]: true }, 'Die Anmeldung ist offen.')) sag('turnier', aktive(), 'Neues Turnier', `${n}: Jetzt anmelden.`, 'turnier'); };
+      if (n && await tu({ [`players/${S.admin}/turnier/${id}`]: { name: n, status: 'offen', neu: store.TS }, [`players/${ich}/dabei/${id}`]: true }, 'Die Anmeldung ist offen.')) sag('turnier', aktive(), 'Neues Turnier', `${n}: Jetzt anmelden.`, 'turnier'); };
   },
   mitmachen: id => tu({ [`players/${ich}/dabei/${id}`]: true }, 'Du bist dabei.'),
   absagen: id => tu({ [`players/${ich}/dabei/${id}`]: null }, 'Abgemeldet.'),
   async turnierstart(id) {
     const t = turniere()[id], leute = gemeldetFuer(id); if (leute.length < 3) return toast('Es braucht mindestens 3 Teilnehmer.');
-    if (await frage(`Turnier mit ${leute.length} Teilnehmern starten? Danach kann niemand mehr dazukommen.`, 'Starten') && await tu({ [`players/${ich}/turnier/${id}`]: { ...t, status: 'laeuft', start: store.TS, dabei: Object.fromEntries(leute.map(p => [p, true])) } }, 'Das Turnier läuft.')) sag('turnier', leute, 'Turnier gestartet', `${t.name}: Du hast ${leute.length - 1} Partien vor dir.`, 'turnier');
+    if (await frage(`Turnier mit ${leute.length} Teilnehmern starten? Danach kann niemand mehr dazukommen.`, 'Starten') && await tu({ [`players/${S.admin}/turnier/${id}`]: { ...t, status: 'laeuft', start: store.TS, dabei: Object.fromEntries(leute.map(p => [p, true])) } }, 'Das Turnier läuft.')) sag('turnier', leute, 'Turnier gestartet', `${t.name}: Du hast ${leute.length - 1} Partien vor dir.`, 'turnier');
   },
-  async turnierende(id) { if (await frage('Turnier jetzt beenden? Nicht gespielte Partien zählen dann nicht.', 'Beenden')) tu({ [`players/${ich}/turnier/${id}`]: { ...turniere()[id], status: 'ende', ende: store.TS } }, 'Beendet.'); },
-  async turnierweg(id) { if (await frage('Turnier löschen? Die Partien selbst bleiben in der Rangliste.', 'Löschen', true)) tu({ [`players/${ich}/turnier/${id}`]: null }, 'Gelöscht.'); },
+  async turnierende(id) { if (await frage('Turnier jetzt beenden? Nicht gespielte Partien zählen dann nicht.', 'Beenden')) tu({ [`players/${S.admin}/turnier/${id}`]: { ...turniere()[id], status: 'ende', ende: store.TS } }, 'Beendet.'); },
+  async turnierweg(id) { if (await frage('Turnier löschen? Die Partien selbst bleiben in der Rangliste.', 'Löschen', true)) tu({ [`players/${S.admin}/turnier/${id}`]: null }, 'Gelöscht.'); },
   // Reaktionen
   reakt(e) {
     const g = hole(offen); if (!g || !darfEmoji(ich, e) || reaktSperre(g) > 0) return; if (dlg.open) dlg.close(); reaktZeit = Date.now() + (Ta.emojiArt(e) ? 4000 : 0);
@@ -612,7 +629,7 @@ const akt = {
   chatstumm() { const an_ = merke.get('chatstumm') === 'ja'; merke.set('chatstumm', an_ ? '' : 'ja'); toast(an_ ? 'Du wirst wieder auf neue Nachrichten hingewiesen.' : 'Neue Nachrichten im Gruppenchat werden nur noch gezählt.'); render(); },
   async nachricht(v) {
     const [von, id] = v.split('|'), x = S.players[von]?.chat?.[id]; if (!x) return;
-    if (von !== ich && (S.admin !== ich || (x.g && !x.o))) return;
+    if (von !== ich && (!darfBei(von) || (x.g && !x.o))) return;
     if (await frage(von === ich ? 'Deine Nachricht löschen?' : `Nachricht von ${name(von)} löschen?`, 'Löschen', true)) tu({ [`players/${von}/chat/${id}`]: null }, 'Gelöscht.');
   },
   werte() {
@@ -741,7 +758,7 @@ const tagName = t => { const d = x => new Date(x).toDateString(); return d(t) ==
 function chatListe(raum) {
   let tag = '', wer_ = null;
   return raumText(raum).map(x => {
-    const t = tagName(x.ts), neu = t !== tag, kopf_ = neu || wer_ !== x.von, mein = x.von === ich, gross = Ch.nurEmoji(x.t), art = Ta.emojiArt(x.t) && darfEmoji(x.von, x.t), darf = mein || (S.admin === ich && (!raum || S.players[x.von].chat[x.id].o)); tag = t; wer_ = x.von;
+    const t = tagName(x.ts), neu = t !== tag, kopf_ = neu || wer_ !== x.von, mein = x.von === ich, gross = Ch.nurEmoji(x.t), art = Ta.emojiArt(x.t) && darfEmoji(x.von, x.t), darf = mein || (darfBei(x.von) && (!raum || S.players[x.von].chat[x.id].o)); tag = t; wer_ = x.von;
     return `${neu && !raum ? `<li class="tag">${t}</li>` : ''}<li class="${mein ? 'mein' : ''}${kopf_ ? ' erste' : ''}">${mein ? '' : kopf_ ? `<a href="#spieler-${esc(x.von)}">${pbild(x.von, 'kl')}</a>` : '<i class="platz"></i>'}<div class="blase${gross ? ' gross' : ''}">${kopf_ && !mein ? `<b>${nm(x.von)}${raum && !spielerVon(S.games[raum]).includes(x.von) ? ' <em>schaut zu</em>' : ''}</b>` : ''}${art ? `<button class="spiel_" data-a="abspielen" data-v="${esc(x.t)}" aria-label="${esc(x.t)} abspielen">${esc(x.t)}</button>` : `<span>${esc(x.t)}</span>`}<small>${uhrzeit(x.ts)}${darf ? ` <button data-a="nachricht" data-v="${esc(x.von)}|${esc(x.id)}" aria-label="Nachricht löschen">Löschen</button>` : ''}</small></div></li>`;
   }).join('');
 }
@@ -831,7 +848,7 @@ function feierWeiter() {
 }
 // ---------- Neuigkeiten: zeigt jedem, was seit seinem letzten Besuch dazugekommen ist ----------
 // Schreibt Taler und Titel vom Verwalter; wer den Titel schon hat, bekommt ihn nicht doppelt
-const vergabe = (an_, n, w, grund, marke = '') => Object.assign({}, ...an_.map(q => { const id = marke || neueId() + Math.random().toString(36).slice(2, 5); return { ...(n > 0 ? { [`players/${S.admin}/taler/geschenk/${id}`]: { an: q, n: Math.min(n, Ta.GESCHENK_MAX), grund, ts: store.TS } } : {}), ...(w && !verliehen(q).includes(w) ? { [`players/${S.admin}/taler/verleih/${id}`]: { an: q, ware: w, grund, ts: store.TS } } : {}) }; }));
+const vergabe = (an_, n, w, grund, marke = '') => Object.assign({}, ...an_.map(q => { const id = marke || neueId() + Math.random().toString(36).slice(2, 5); return { ...(n > 0 ? { [`players/${S.admin}/taler/geschenk/${id}`]: { an: q, n: Math.min(n, Ta.GESCHENK_MAX), grund, ts: store.TS, von: ich } } : {}), ...(w && !verliehen(q).includes(w) ? { [`players/${S.admin}/taler/verleih/${id}`]: { an: q, ware: w, grund, ts: store.TS, von: ich } } : {}) }; }));
 const zeigNeues = (l, titel_) => {
   zeigeDlg(`<div class="neues"><h2>${titel_}</h2>${l.map(x => `<section><h3>${x.titel}</h3><ul>${x.punkte.map(p => `<li>${p}</li>`).join('')}</ul></section>`).join('')}<button type="button" class="b voll breit" data-a="zu">Alles klar</button></div>`);
   dlg.scrollTop = 0; dlg.querySelector('h2').setAttribute('tabindex', '-1'); dlg.querySelector('h2').focus({ preventScroll: true });
@@ -839,7 +856,7 @@ const zeigNeues = (l, titel_) => {
 function neuigkeiten() {
   const s = S.players[ich]; if (!s) return;
   // Wer noch keinen Stand hat: aus dem ableiten, was auf diesem Handy schon gezeigt wurde
-  const ab = s.neu ?? (merke.get('taler-' + ich) != null ? 13 : merke.get('erfolge-' + ich) != null ? 11 : s.tour ? 9 : 0), l = Ne.neuSeit(ab, s.seit || 0, S.admin === ich);
+  const ab = s.neu ?? (merke.get('taler-' + ich) != null ? 13 : merke.get('erfolge-' + ich) != null ? 11 : s.tour ? 9 : 0), l = Ne.neuSeit(ab, s.seit || 0, leitung());
   const gelesen = () => { if (ich && !((S.players[ich]?.neu ?? 0) >= Ne.VERSION)) store.update({ [`players/${ich}/neu`]: Ne.VERSION }).catch(() => {}); };
   if (!l.length) return gelesen();
   if (s.neu == null) store.update({ [`players/${ich}/neu`]: ab }).catch(() => {}); // Stand festhalten, falls das Fenster ungelesen bleibt
@@ -884,7 +901,7 @@ function zeigeErfolge(neu) {
 
 // ---------- Taler: Begrüßung, kassierte Kopfgelder und Wetten ----------
 function talerMelde() {
-  const c = konto(), fertig = [...Ta.geschenke(S.players, S.admin).filter(x => x.an === ich).map(x => ['g' + x.id, () => beschenkt({ ...x, von: S.admin })]), ...Ta.verliehen(S.players, S.admin).filter(x => x.an === ich).map(x => ['v' + x.id, () => beschenkt({ ...x, von: S.admin, verl: true })]), ...gaben().l.filter(x => x.an === ich).map(x => ['b' + x.id, () => beschenkt(x)]), ...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
+  const c = konto(), fertig = [...Ta.geschenke(S.players, S.admin).filter(x => x.an === ich).map(x => ['g' + x.id, () => beschenkt(x)]), ...Ta.verliehen(S.players, S.admin).filter(x => x.an === ich).map(x => ['v' + x.id, () => beschenkt({ ...x, verl: true })]), ...gaben().l.filter(x => x.an === ich).map(x => ['b' + x.id, () => beschenkt(x)]), ...Ta.kopfgelder(S.players, W, store.now()).filter(k => k.wer === ich).map(k => ['k' + k.id, () => kassiert(k)]), ...Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand !== 'offen').map(x => ['w' + x.id, () => toast(x.stand === 'gewonnen' ? `Wette gewonnen: +${x.aus - x.n} Taler!` : x.stand === 'verloren' ? `Wette auf ${name(x.auf)} verloren.` : 'Wette aufgelöst, Einsatz zurück.', 'Ansehen', () => location.hash = 'laden')])];
   const pakete = Ta.trost(ich, W), letztes = pakete.at(-1);
   for (const x of pakete) fertig.push(['t' + x.id, x === letztes && store.now() - x.ts < 1728e5 ? () => paeckchen(x) : null]); // Ältere zählen still mit
   for (const [w, n] of Object.entries(Ta.TROST)) if ((W.stats[ich]?.n || 0) >= n) fertig.push(['u' + w, () => trostpreis(w, n)]);
@@ -1026,7 +1043,7 @@ const anzahl = () => meine().filter(([, g]) => g.turn === ich).length + anMich()
 const ausgang = (g, p) => g.res === '1/2-1/2' ? 'Remis' : (g.res === '1-0') === (g.w === p) ? 'Sieg' : 'Niederlage';
 
 // Für den Verwalter: Meldungen ohne Antwort. Für alle anderen: Antworten, die auf diesem Gerät noch nicht angesehen wurden
-const neueMeldungen = () => S.admin === ich ? Me.meldungen(S.players).filter(x => !x.st && x.von !== ich).length : 0;
+const neueMeldungen = () => leitung() ? Me.meldungen(S.players).filter(x => !x.st && x.von !== ich && darfBei(x.von)).length : 0;
 const neueAntworten = () => { const ab = +merke.get('antwort-' + ich) || 0; return S.admin === ich || ansicht === 'ideen' ? 0 : Me.meldungen(S.players, ich).filter(x => x.st && x.ats > ab).length; };
 function hinweise() {
   const l = [], nM = neueMeldungen(), nA = neueAntworten();
@@ -1047,7 +1064,7 @@ function vSpielen() {
   ].join('');
   const wart = [...von.map(([id, o]) => `<li><div><b>${o.to === '*' ? 'Alle' : nm(o.to)}</b><p>herausgefordert ${wann(o.ts)}, ${zeitText(o.tc, o.inc)}${o.modus ? `, ${modusName(o)}` : ''}</p></div><button class="b" data-a="weg" data-v="${esc(id)}">Zurückziehen</button></li>`),
     ...pe.filter(([, g]) => g.by === ich).map(([id, g]) => `<li><div><b>${nm(gegner(g))}</b><p>muss bestätigen: ${ausgang(g, ich)} für dich</p></div><button class="b" data-a="verwerfen" data-v="${esc(id)}">Zurückziehen</button></li>`)].join('');
-  const offene = S.admin === ich ? Object.entries(S.games).filter(([, g]) => g.status === 'pending' && !dabei(g)) : [];
+  const offene = leitung() ? Object.entries(S.games).filter(([, g]) => g.status === 'pending' && !dabei(g)) : [];
   const andere = Object.entries(S.games).filter(([, g]) => g.status === 'live' && !dabei(g));
   const ges = gesucht();
   const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
@@ -1057,7 +1074,7 @@ function vSpielen() {
     <h2>Deine Partien</h2>
     ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${g.tc && g.n > 1 ? wann(g.last) : frist(g)}</small>${ungelesen(id) ? `<span class="neuchat">${ungelesen(id) === 1 ? 'Neue Nachricht' : `${ungelesen(id)} neue Nachrichten`}</span>` : ''}</div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
-    ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur du als Verwalter siehst das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
+    ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur Verwalter und Stellvertreter sehen das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${ges.length ? `<h2>Gesucht</h2><p class="klein">Wer sie als Nächstes in einer gewerteten Partie schlägt, kassiert das Kopfgeld.</p><div class="steckbriefe">${ges.map(steckbrief).join('')}</div>` : ''}
     ${wettListe()}${andere.length ? `<h2>Zuschauen</h2><ul class="liste">${andere.map(([id, g]) => `<li><a href="#spiel-${esc(id)}"><b>${nm(g.w)}</b> gegen <b>${nm(g.b)}</b></a><small>${Ta.wettbar(g) && !S.players[ich]?.taler?.wette?.[id] ? 'Wetten offen' : `Zug ${Math.floor(g.n / 2) + 1}`}</small></li>`).join('')}</ul>` : ''}
   </section><section><h2>Mitspieler</h2>${leute.length ? `<ul class="liste leute">${leute.map(p => `<li>${pbild(p, '', true)}<a href="#spieler-${esc(p)}"><b>${nm(p)}</b>${platz(p) === 1 ? krone : ''} <span class="z">${platz(p) > 1 ? `Platz ${platz(p)}` : ''}</span>${beiname(p)}${bilanzText(p) ? `<small class="bil">du ${bilanzText(p)}</small>` : ''}</a><button class="b" data-a="fordern" data-v="${esc(p)}">${gefordert(p) ? 'Gefordert' : 'Fordern'}</button></li>`).join('')}</ul>` : '<p class="leer">Noch niemand da. Schick der Dienstgruppe den Link und den Gruppencode.</p>'}
@@ -1083,7 +1100,7 @@ function vThron() {
 let paarAlle = false; akt.paaralle = () => { paarAlle = !paarAlle; render(); };
 const halb = x => String(x).replace(/^0\.5$/, '½').replace('.5', '½');
 function vTurnier() {
-  const admin = S.admin === ich, l = Object.entries(turniere()).sort(([, a], [, b]) => (a.status === 'ende') - (b.status === 'ende') || b.neu - a.neu);
+  const admin = leitung(), l = Object.entries(turniere()).sort(([, a], [, b]) => (a.status === 'ende') - (b.status === 'ende') || b.neu - a.neu);
   return `<main><h1>Turnier</h1>${reiter('turnier')}${l.map(([id, t]) => {
     if (t.status === 'offen') { const da = gemeldetFuer(id), mit = da.includes(ich); return `<section class="turnier"><h2>${esc(t.name)}</h2><p>Die Anmeldung läuft. Jeder spielt einmal gegen jeden.</p><p>${da.length ? `Dabei (${da.length}): ${da.map(nm).join(', ')}` : 'Noch niemand angemeldet.'}</p><div class="reihe links">${mit ? `<button class="b" data-a="absagen" data-v="${esc(id)}">Abmelden</button>` : `<button class="b voll" data-a="mitmachen" data-v="${esc(id)}">Mitmachen</button>`}${admin ? `<button class="b voll" data-a="turnierstart" data-v="${esc(id)}">Turnier starten</button><button class="b" data-a="turnierweg" data-v="${esc(id)}">Löschen</button>` : ''}</div></section>`; }
     const s = Eh.turnierStand(t, W), mein = s.paare.filter(p => !p.g && (p.a === ich || p.b === ich)).map(p => p.a === ich ? p.b : p.a), offenP = s.paare.filter(p => !p.g && p.a !== ich && p.b !== ich), laeuft = p => Object.entries(S.games).find(([, g]) => g.status === 'live' && !g.modus && dabei(g) && gegner(g) === p && g.start >= t.start)?.[0];
@@ -1131,7 +1148,7 @@ function vSpieler(p) {
   if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
   const s = W.stats[p], l = verlauf(p);
   const bil = p !== ich && bilanzText(p), t = titel()[p] || [], { hat, stand } = meinStand(p);
-  const admin = S.admin === ich;
+  const chef = S.admin === ich, admin = leitung(), verw = darfBei(p);
   return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}${hiess(S.players[p].taler, store.now()) ? `<p>Hieß vorher ${esc(hiess(S.players[p].taler, store.now()))}</p>` : ''}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
     <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><a class="b" href="#ideen">Ideen und Fehler</a><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
@@ -1141,7 +1158,7 @@ function vSpieler(p) {
     ${beuteTeil(p)}
     ${erfolgTeil(p, hat, stand)}
     ${l.length ? `<h2>Letzte Partien</h2><ul class="partien">${l.slice(0, 15).map(zeile).join('')}</ul>` : ''}
-    ${admin ? `<h2>Verwaltung</h2><p class="klein">Nur du siehst das, weil du die App eingerichtet hast.</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Taler und Titel vergeben</button><button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>${p === ich ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
+    ${admin ? `<h2>Verwaltung</h2><p class="klein">${chef ? `Nur du siehst das, weil du die App eingerichtet hast.${vertritt(p) ? ` ${nm(p)} ist dein Stellvertreter.` : ''}` : verw ? 'Du siehst das als Stellvertreter.' : `${nm(p)} ist Verwalter. Name und PIN kannst du hier nicht ändern.`}</p><div class="reihe links"><button class="b" data-a="schenken" data-v="${esc(p)}">Taler und Titel vergeben</button>${verw ? `<button class="b" data-a="pinweg" data-v="${esc(p)}">PIN zurücksetzen</button>` : ''}${p === ich || !verw ? '' : `<button class="b" data-a="nameweg" data-v="${esc(p)}">Name ändern</button><button class="b" data-a="aus" data-v="${esc(p)}">${S.players[p].off ? 'Wieder einblenden' : 'Ausblenden'}</button>`}${chef && p !== ich ? `<button class="b" data-a="vertreter" data-v="${esc(p)}">${vertritt(p) ? 'Nicht mehr Stellvertreter' : 'Zum Stellvertreter machen'}</button>` : ''}${chef && p === ich ? `<button class="b" data-a="sicherung">Sicherung herunterladen</button><button class="b" data-a="gruppencode">Neuer Gruppencode</button>${PUSH_EINRICHTEN || dienst() ? `<button class="b" data-a="pushsetup">Benachrichtigungen ${dienst() ? 'verwalten' : 'einrichten'}</button>` : ''}` : ''}</div>${chef && p === ich ? `<p class="klein" style="margin-top:10px">${merke.get('sicherung') ? `Letzte Sicherung auf diesem Gerät: ${wann(+merke.get('sicherung'))}.` : 'Auf diesem Gerät gibt es noch keine Sicherung.'}</p>` : ''}` : ''}</main>`;
 }
 
 const WERT = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -1192,7 +1209,7 @@ function spielBild() {
     g.modus === 'joker' && g.turn === ich && !g.joker?.[farbe(g, ich)] ? wahlB('joker', 'Joker: Bot fragen', 'voll') : '',
     g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
-    g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (S.admin === ich ? wahlB('loeschen', 'Löschen', '', id) : '');
+    g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (leitung() ? wahlB('loeschen', 'Löschen', '', id) : '');
   if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
   $('#reakt').innerHTML = reaktLeiste(g); $('#zuschauer').innerHTML = zuschauerBild(id); if ($('#pchat')) chatBild(id);
   $('#wetten').innerHTML = wettBild(id, g);
@@ -1313,14 +1330,14 @@ function vLaden() {
     <h2>So verdienst du Taler</h2><ul class="liste lohn">${[['Gewertete Partie', L_.partie], ['Sieg, zusätzlich', L_.sieg], ['Niederlage: Trostpäckchen, zusätzlich', '5 bis 50'], ['Thron erobert', L_.thron], ['Jeder Tag auf dem Thron', L_.throntag], ['Erfolg in Bronze, Silber, Gold', Object.values(L_.erfolg).join(' / ')], ['Turniersieg oder Monatspokal', L_.pokal], ['Spaßpartie, bei Sieg', `${L_.spass} / ${L_.spassSieg}`]].map(([a, b]) => `<li><div>${a}</div>${taler(b)}</li>`).join('')}</ul>
     <p class="klein">Pro Tag zählen höchstens ${Ta.PARTIEN_AM_TAG} gewertete Partien, davon ${Ta.PAAR_AM_TAG} gegen dieselbe Person, und ${Ta.SPASS_AM_TAG} Spaßpartien. Taler sind reines Spielgeld und bringen am Brett keinen Vorteil.</p>
     <h2>Dein Konto</h2><ul class="liste lohn">${Object.entries(c.ein).filter(([, n]) => n).map(([k, n]) => `<li><div>${EIN[k]}</div>${taler(`+${n}`)}</li>`).join('')}${c.aus ? `<li><div>Ausgegeben, verschenkt und verwettet</div>${taler(`−${c.aus}`)}</li>` : ''}<li><div><b>Guthaben</b></div>${taler(c.stand)}</li></ul><p><a class="b breit" href="#auszug">Kontoauszug ansehen</a></p>
-    ${gs.length ? `<h2>Vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${x.ware ? `${wareName(x.ware)}, ` : ''}${esc(x.grund)}, ${wann(x.ts)}</p></div>${x.ware ? '' : taler(x.n)}${S.admin === ich ? `<button class="b" data-a="${x.ware ? 'verleihweg' : 'geschenkweg'}" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
+    ${gs.length ? `<h2>Vom Verwalter</h2><ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${x.ware ? `${wareName(x.ware)}, ` : ''}${esc(x.grund)}, ${x.von !== S.admin ? `von ${nm(x.von)}, ` : ''}${wann(x.ts)}</p></div>${x.ware ? '' : taler(x.n)}${S.admin === ich || (leitung() && x.von === ich) ? `<button class="b" data-a="${x.ware ? 'verleihweg' : 'geschenkweg'}" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
     ${meineG.length ? `<h2>Deine Geschenke</h2><ul class="liste">${meineG.map(x => `<li><div><b>${x.von === ich ? `An ${nm(x.an)}` : `Von ${nm(x.von)}`}</b><p>${[x.ware ? wareName(x.ware) : '', esc(x.grund), wann(x.ts)].filter(Boolean).join(', ')}</p></div>${x.von === ich ? taler(`−${x.n}`) : x.ware ? '' : taler(`+${x.n}`)}</li>`).join('')}</ul>` : ''}
     ${meineK.length ? `<h2>Deine Kopfgelder</h2><ul class="liste">${meineK.map(k => `<li><div><b>${nm(k.auf)}</b><p>${k.stand === 'offen' ? `offen bis ${new Date(k.bis).toLocaleDateString('de-DE')}` : k.stand === 'verfallen' ? 'nicht geholt, Taler zurück' : `kassiert von ${nm(k.wer)}`}</p></div>${taler(k.n)}</li>`).join('')}</ul>` : ''}
     ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>${{ offen: `läuft noch, Quote ${zahl(x.q)}`, gewonnen: 'gewonnen', verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}</p></div>${taler(x.stand === 'gewonnen' ? `+${x.aus - x.n}` : x.stand === 'verloren' ? `−${x.n}` : x.n)}</li>`).join('')}</ul>` : ''}</main>`;
 }
 function vIdeen() {
-  const admin = S.admin === ich, l = Me.meldungen(S.players, admin ? null : ich), alt = +merke.get('antwort-' + ich) || 0, neu = Math.max(0, ...l.filter(x => x.von === ich).map(x => x.ats)); if (neu > alt) merke.set('antwort-' + ich, neu);
-  const zeile = x => { const v = esc(`${x.von}/${x.id}`); return `<li class="meld"><p class="mkopf"><b>${Me.ART[x.art]}</b> ${admin ? `von ${nm(x.von)}, ` : ''}${wann(x.ts)}<span class="mst ${x.st}">${Me.STAND[x.st] || 'Offen'}</span></p><p class="mtext">${esc(x.t)}</p>${x.a ? `<p class="mantw"><b>Antwort</b>${esc(x.a)}</p>` : ''}${admin ? `<p class="klein">Version ${x.v}${x.g ? `, ${esc(x.g)}` : ''}${x.p && S.games[x.p] ? `, <a href="#spiel-${esc(x.p)}">zuletzt geöffnete Partie</a>` : ''}</p>` : ''}<div class="reihe links">${admin ? `<button class="b${x.st ? '' : ' voll'}" data-a="antworten" data-v="${v}">${x.st ? 'Antwort ändern' : 'Antworten'}</button>` : ''}<button class="b" data-a="meldweg" data-v="${v}">Löschen</button></div></li>`; };
+  const admin = leitung(), l = Me.meldungen(S.players, admin ? null : ich), alt = +merke.get('antwort-' + ich) || 0, neu = Math.max(0, ...l.filter(x => x.von === ich).map(x => x.ats)); if (neu > alt) merke.set('antwort-' + ich, neu);
+  const zeile = x => { const v = esc(`${x.von}/${x.id}`); return `<li class="meld"><p class="mkopf"><b>${Me.ART[x.art]}</b> ${admin ? `von ${nm(x.von)}, ` : ''}${wann(x.ts)}<span class="mst ${x.st}">${Me.STAND[x.st] || 'Offen'}</span></p><p class="mtext">${esc(x.t)}</p>${x.a ? `<p class="mantw"><b>Antwort</b>${esc(x.a)}</p>` : ''}${admin ? `<p class="klein">Version ${x.v}${x.g ? `, ${esc(x.g)}` : ''}${x.p && S.games[x.p] ? `, <a href="#spiel-${esc(x.p)}">zuletzt geöffnete Partie</a>` : ''}</p>` : ''}<div class="reihe links">${admin && darfBei(x.von) ? `<button class="b${x.st ? '' : ' voll'}" data-a="antworten" data-v="${v}">${x.st ? 'Antwort ändern' : 'Antworten'}</button>` : ''}${x.von === ich || darfBei(x.von) ? `<button class="b" data-a="meldweg" data-v="${v}">Löschen</button>` : ''}</div></li>`; };
   return `<main><h1>Ideen und Fehler</h1><p>Dir fehlt etwas, oder etwas klappt nicht? Schreib es hier auf.</p><button class="b voll breit" data-a="melden">Idee oder Fehler melden</button>
     <h2>${admin ? 'Alle Meldungen' : 'Deine Meldungen'}</h2>${admin && Me.offen(l).length ? '<p><button class="b" data-a="meldkopie">Offene als Text kopieren</button></p>' : ''}${l.length ? `<ul class="liste">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : `<p class="leer">${admin ? 'Noch hat niemand etwas gemeldet.' : 'Du hast noch nichts gemeldet.'}</p>`}</main>`;
 }
@@ -1463,8 +1480,19 @@ function start(pid) {
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
-  abos.push(store.praesenz(pid));
+  abos.push(store.praesenz(pid)); vertreterAbo();
 }
+// Solange die neuen Regeln fehlen, lehnt die Datenbank das Lesen ab. Dann gibt es eben keine Stellvertreter
+let vertreterAus = null;
+function vertreterAbo() {
+  vertreterAus?.(); const ab = store.on('vertreter', v => {
+    vertreterGeht = true; S.vertreter = v ?? {}; if (!S.players[ich]) return; render();
+    if (vertritt(ich) && !merke.get('vertreter-' + ich)) { merke.set('vertreter-' + ich, '1'); feiere(() => zeigeDlg('<h2>Du bist jetzt Stellvertreter</h2><p>Du kannst Taler und Titel vergeben, Turniere leiten, Ergebnisse bestätigen, Meldungen beantworten und bei Problemen mit Namen oder PIN helfen.</p><p>Die Knöpfe findest du unten in jedem Profil unter „Verwaltung“.</p><button type="button" class="b voll breit" data-a="zu">Alles klar</button>')); }
+    if (!vertritt(ich)) merke.set('vertreter-' + ich, '');
+  }, () => { vertreterGeht = false; S.vertreter = {}; });
+  vertreterAus = ab; abos.push(ab);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && vertreterGeht === false) vertreterAbo(); });
 
 try {
   const config = CONFIG || (globalThis.SCHACH_CONFIG ?? null);
