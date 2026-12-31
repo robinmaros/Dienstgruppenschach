@@ -68,6 +68,7 @@ export const ARTEN = {
   ruf: ['Herausforderungen', 'Jemand fordert dich heraus oder trägt ein Ergebnis ein', true],
   zug: ['Deine Partien', 'Du bist dran, Remisangebote und das Ende der Partie', true],
   pchat: ['Nachrichten in deinen Partien', 'Jemand schreibt im Chat zu deiner Partie'],
+  wette: ['Wetten auf deine Partien', 'Jemand setzt auf dich oder gegen dich'],
   gruppe: ['Gruppenchat', 'Jede neue Nachricht an alle'],
   thron: ['Thronwechsel', 'Jemand wird vom Thron gestoßen'],
   spiel: ['Neue Partien', 'Andere fangen an zu spielen und du kannst zuschauen'],

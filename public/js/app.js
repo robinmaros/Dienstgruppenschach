@@ -596,12 +596,13 @@ const akt = {
   wette(f) {
     const id = offen, g = S.games[id], p = g[f], st = konto().stand, q = Ta.quote(elo(p), elo(g[f === 'w' ? 'b' : 'w'])), max = Math.min(st, Ta.WETT_MAX);
     if (max < 1) return toast('Du hast gerade keine Taler.', 'Zum Laden', () => location.hash = 'laden');
-    zeigeDlg(`<form><h2>Wette auf ${nm(p)}</h2><fieldset><legend>Einsatz, du hast ${taler(st)}</legend>${betrag(max, 10)}</fieldset><p id="gewinn"></p><p class="klein">Eine Wette pro Partie, höchstens ${Ta.WETT_MAX} Taler, sie lässt sich nicht ändern. Alle sehen, wer wie viel auf wen setzt. Bei Remis bekommst du den Einsatz zurück. Zieht jemand 24 Stunden nicht, verliert er und die Wette wird abgerechnet. Kommt die Partie gar nicht erst in Gang, gibt es den Einsatz zurück.</p><button class="b voll breit">Wetten</button></form>`);
+    zeigeDlg(`<form><h2>Wette auf ${nm(p)}</h2><fieldset><legend>Einsatz, du hast ${taler(st)}</legend>${betrag(max, 10)}</fieldset><p id="gewinn"></p><p class="klein">Eine Wette pro Partie, höchstens ${Ta.WETT_MAX} Taler, sie lässt sich nicht ändern. Alle sehen, wer wie viel auf wen setzt, und die beiden Spieler bekommen es groß angezeigt. Bei Remis bekommst du den Einsatz zurück. Zieht jemand 24 Stunden nicht, verliert er und die Wette wird abgerechnet. Kommt die Partie gar nicht erst in Gang, gibt es den Einsatz zurück.</p><button class="b voll breit">Wetten</button></form>`);
     const fo = dlg.querySelector('form'), n = () => Math.floor(+new FormData(fo).get('n')), zeig = () => { $('#gewinn').innerHTML = `Quote ${zahl(q)}: Gewinnt ${nm(p)}, bekommst du ${taler(Math.round(n() * q))} ausgezahlt.`; }; fo.onchange = fo.oninput = zeig; zeig();
     fo.onsubmit = async e => {
       e.preventDefault(); const x = n(); dlg.close(); const j = S.games[id];
       if (!Ta.wettbar(j) || S.players[ich]?.taler?.wette?.[id]) return toast('Zu spät, die Wetten sind geschlossen.');
-      if (x > 0 && x <= Math.min(konto().stand, Ta.WETT_MAX)) tu({ [`players/${ich}/taler/wette/${id}`]: { auf: p, n: x, q, bei: j.n, ts: store.TS } }, 'Deine Wette steht.');
+      if (x > 0 && x <= Math.min(konto().stand, Ta.WETT_MAX) && await tu({ [`players/${ich}/taler/wette/${id}`]: { auf: p, n: x, q, bei: j.n, ts: store.TS } }, 'Deine Wette steht.'))
+        for (const s of spielerVon(j)) if (!ruhe(s)) sag('wette', s, `${name(ich)} setzt ${x} Taler ${s === p ? 'auf' : 'gegen'} dich!`, wettSpruch({ id, von: ich, auf: p }, s), 'spiel-' + id, 'wette-' + id);
     };
   },
   // Turnier
@@ -1236,9 +1237,29 @@ function wettListe() {
   const wer_ = p => p === ich ? 'Du' : nm(p), auf = p => p === ich ? 'dich' : nm(p);
   return `<h2>Wetten</h2><ul class="liste">${l.map(x => { const g = S.games[x.id]; return `<li><a href="#spiel-${esc(x.id)}"><b>${wer_(x.von)}</b> ${x.von === ich ? 'hast' : 'hat'} ${x.n} auf <b>${auf(x.auf)}</b> gesetzt<small class="bil">gegen ${auf(g.w === x.auf ? g.b : g.w)}, Quote ${zahl(x.q)}</small></a>${{ offen: '<small>läuft</small>', gewonnen: taler(`+${x.aus - x.n}`), verloren: '<small>verloren</small>', zurueck: '<small>Einsatz zurück</small>' }[x.stand]}</li>`; }).join('')}</ul>`;
 }
+// Für die Spieler selbst: wer an sie glaubt und wer nicht, mit einem Spruch, der je Wette gleich bleibt
+const GEGEN = [n => `${n} hält das wohl für leicht verdientes Geld.`, n => `${n} glaubt nicht an dich. Lässt du dir das gefallen?`, n => `${n} sucht im Laden schon aus, was es dafür gibt.`, () => 'Autsch. Zeit, dass das richtig teuer wird.', n => `Da ist sich ${n} aber sehr sicher.`];
+const AUF = [n => `Kein Druck. Nur das Geld von ${n} hängt an dir.`, () => 'Jetzt bloß nicht blamieren.', n => `${n} vertraut dir. Mutig.`, n => `Wenn du verlierst, erklärst du das ${n}.`, () => 'Wenigstens einer glaubt an dich.'];
+const wettSpruch = (x, p) => { const l = x.auf === p ? AUF : GEGEN; return l[[...x.id + x.von].reduce((a, c) => a + c.charCodeAt(0), 0) % l.length](name(x.von)); };
+const wettSatz = x => { const n = `<b>${nm(x.von)}</b>`, t = taler(x.n), mich = x.auf === ich; return { offen: `${n} setzt ${t} ${mich ? 'auf' : 'gegen'} dich!`, gewonnen: mich ? `${n} hat auf dich gesetzt und dank dir ${taler(`+${x.aus - x.n}`)} verdient.` : `${n} hat gegen dich gesetzt und ${taler(`+${x.aus - x.n}`)} kassiert. Autsch.`, verloren: mich ? `${n} hat auf dich gesetzt und ${t} verloren. Ups.` : `${n} hat gegen dich gesetzt und ${t} verloren. Selbst schuld!`, zurueck: `${n} bekommt den Einsatz zurück.` }[x.stand]; };
+// Neue Wetten auf die eigene Partie: groß auf dem Brett, bei Partien mit Uhr nur oben, außerhalb der Partie als Fenster
+function wettMelde() {
+  if (document.hidden) return; const k = 'wetten-' + ich, kenne = new Set((merke.get(k) || '').split(',')), alle = Ta.wetten(S.players, S.games).filter(x => x.stand === 'offen' && dabei(S.games[x.id])), neu = alle.filter(x => !kenne.has(`${x.id}/${x.von}`));
+  if (!neu.length) return; merke.set(k, alle.map(x => `${x.id}/${x.von}`).join()); if (ruhe(ich)) return;
+  for (const id of new Set(neu.map(x => x.id))) {
+    const l = neu.filter(x => x.id === id).sort((a, b) => b.n - a.n), x = l[0], mehr_ = l.length > 1 ? ` und ${l.length - 1} weitere ${l.length > 2 ? 'Wetten' : 'Wette'}` : '';
+    if (offen === id && $('#brett')) {
+      if (S.games[id].tc) { zeigeZuruf(x.von, `setzt ${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!`, 5000); continue; }
+      const b = document.createElement('div'); b.className = `mattband wettband${x.auf === ich ? ' fuer' : ''}`; b.setAttribute('role', 'status');
+      b.innerHTML = `<small>${nm(x.von)}${mehr_}</small><b>${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!</b><span>${esc(wettSpruch(x, ich))}</span>`; $('#brett').append(b);
+      ton(...(x.auf === ich ? [784, 988, 1319] : [392, 330, 262])); navigator.vibrate?.([80, 60, 160]); setTimeout(() => b.classList.add('da'), 60); setTimeout(() => b.classList.remove('da'), 4200); setTimeout(() => b.remove(), 4600);
+    } else feiere(() => { if (S.games[id]?.status !== 'live') return; ton(...(x.auf === ich ? [784, 988, 1319] : [392, 330, 262])); geldFenster(`<h2>${nm(x.von)} setzt ${x.n} Taler ${x.auf === ich ? 'auf' : 'gegen'} dich!</h2><p>${esc(wettSpruch(x, ich))}</p>${mehr_ ? `<p class="klein">Dazu ${l.length - 1} weitere ${l.length > 2 ? 'Wetten' : 'Wette'}.</p>` : ''}`, 'Zur Partie', 'spiel-' + id, pbild(x.von, 'gr')); }, 800);
+  }
+}
 function wettBild(id, g) {
   if (g.kind !== 'online' || g.modus) return '';
   const l = Ta.wetten(S.players, S.games).filter(x => x.id === id), mein = l.find(x => x.von === ich), offen_ = !dabei(g) && !mein && Ta.wettbar(g); if (!l.length && !offen_) return '';
+  if (dabei(g)) return `<section class="wetten meine"><h3>${l.some(x => x.stand === 'offen') ? 'Auf dich wird gewettet' : 'Wetten'}</h3><ul>${l.sort((a, b) => b.n - a.n).map(x => `<li class="${x.auf === ich ? 'fuer' : 'gegen'}">${pbild(x.von, 'kl')}<div>${wettSatz(x)}${x.stand === 'offen' && !ruhe(ich) ? `<small>${esc(wettSpruch(x, ich))}</small>` : ''}</div></li>`).join('')}</ul></section>`;
   const text = x => `${x.von === ich ? '<b>Du</b>' : `<b>${nm(x.von)}</b>`}: ${x.n} auf ${nm(x.auf)}, ${{ offen: `Quote ${zahl(x.q)}`, gewonnen: `gewonnen, ${taler(`+${x.aus - x.n}`)}`, verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}`;
   return `<section class="wetten"><h3>Wetten</h3>${offen_ ? `<p>Wer gewinnt?</p><div class="reihe">${['w', 'b'].map(f => `<button class="b" data-a="wette" data-v="${f}">${nm(g[f])} <span class="z">${zahl(Ta.quote(elo(g[f]), elo(g[f === 'w' ? 'b' : 'w'])))}</span></button>`).join('')}</div>` : ''}${l.length ? `<ul>${l.map(x => `<li>${text(x)}</li>`).join('')}</ul>` : ''}</section>`;
 }
@@ -1430,6 +1451,7 @@ function fristMelde() {
 }
 // Neues melden: Zug des Gegners, Herausforderung, Ergebnis
 function melde() {
+  wettMelde();
   const jetzt = new Map();
   for (const [id, g] of meine()) if (g.turn === ich) jetzt.set('g' + id + g.n, [g.n ? `${name(gegner(g))} hat gezogen.` : `Partie gegen ${name(gegner(g))} hat begonnen.`, 'Zur Partie', 'spiel-' + id]);
   for (const [id, o] of anMich()) jetzt.set('o' + id, [`${name(o.from)} fordert ${o.to === '*' ? 'alle' : 'dich'} heraus.`, 'Ansehen', 'spielen']);
@@ -1510,6 +1532,7 @@ function vertreterAbo() {
   }, () => { vertreterGeht = false; S.vertreter = {}; });
   vertreterAus = ab; abos.push(ab);
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && S.players[ich] && !gebannt()) wettMelde(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && vertreterGeht === false) vertreterAbo(); });
 
 try {
