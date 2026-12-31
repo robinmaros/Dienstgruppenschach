@@ -117,7 +117,7 @@ export function wetten(players, games) {
 }
 
 // ---------- Geschenke ----------
-// Nur was beim Verwalter eingetragen ist, zählt; alle können die Liste sehen
+// Nur was beim Verwalter eingetragen ist, zählt
 export const GESCHENK_MAX = 200;
 export const geschenke = (players, admin) => Object.entries(players?.[admin]?.taler?.geschenk || {}).filter(([, x]) => x?.n > 0 && players[x.an])
   .map(([id, x]) => ({ id, an: x.an, n: Math.min(GESCHENK_MAX, Math.floor(x.n)), grund: String(x.grund || '').slice(0, 60), ts: x.ts, von: players[x.von] ? x.von : admin })).sort((a, b) => b.ts - a.ts);
