@@ -1,5 +1,6 @@
 // Figurensätze. Jede Zeichnung liegt in einem Feld von 40 x 40 und wird aus wenigen Formen gebaut.
 import KLASSISCH from '../vendor/figuren.js';
+import { KLAR } from './klar.js';
 
 const p = (d, f, s, w = 1.1) => `<path d="${d}" fill="${f}"${s ? ` stroke="${s}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"` : ''}/>`;
 const o = (x, y, r, f, s, w = 1.1, ry = r) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${ry}" fill="${f}"${s ? ` stroke="${s}" stroke-width="${w}"` : ''}/>`;
@@ -142,23 +143,25 @@ export const SAETZE = {
   anime: { name: 'Kawaii', form: ANIME, w: { a: '#fffaf2', d: '#ffd3df', s: '#7a4a62', g: '#ffcf3f', l: '#ffffff', x: '#ff86a8', auge: '#4a2b6b' }, b: { a: '#5b4a9c', d: '#3c2f74', s: '#1d1440', g: '#ffcf3f', l: '#a596ea', x: '#28bccb', auge: '#1b1a4a' } },
 };
 // Alle zwölf Figuren eines Satzes als <symbol>; v ist ein Vorsatz für die Kennungen
-export function symbole(satz, v = '') {
+// alt: die Figuren mit Charakter statt der klar erkennbaren (nur bei den Welten in klar.js)
+const satzVon = (satz, alt) => alt ? SAETZE[satz] : KLAR[satz] || SAETZE[satz];
+export function symbole(satz, v = '', alt = false) {
   if (satz === 'klassisch') return KLASSISCH.replace(/<symbol id="/g, `<symbol id="${v}`);
-  const s = SAETZE[satz]; let r = '';
+  const s = satzVon(satz, alt); let r = '';
   for (const f of 'wb') for (const k of 'kqrbnp') r += `<symbol id="${v}${f}${k}" viewBox="0 0 40 40" overflow="visible">${s.bild ? `<image href="${bild(`${satz}-${f}${k}`)}" width="40" height="40"/>` : s.form[k]({ ...s[f], dk: f === 'b' })}</symbol>`;
   return r;
 }
 // Umriss einer Figur als Adresse, für den Glanz auf goldenen Figuren
-export function umriss(satz, k) {
+export function umriss(satz, k, alt) {
   if (SAETZE[satz].bild) return bild(`${satz}-${k}`);
-  if (satz !== 'klassisch') return figurBild(satz, k);
+  if (satz !== 'klassisch') return alsBild(satzVon(satz, alt), k);
   const d = document.createElement('div'); d.innerHTML = `<svg>${KLASSISCH}</svg>`; const s = d.querySelector('#' + k);
   return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${s.getAttribute('viewBox') || '0 0 40 40'}">${s.innerHTML}</svg>`);
 }
+const alsBild = (s, k) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">${s.form[k[1]]({ ...s[k[0]], dk: k[0] === 'b' })}</svg>`);
 // Eine einzelne Figur als eigenständiges Bild, für Profilbilder
 const einzel = new Map();
 export function figurBild(satz, k) {
   const key = satz + k; if (einzel.has(key)) return einzel.get(key);
-  const innen = SAETZE[satz].form[k[1]]({ ...SAETZE[satz][k[0]], dk: k[0] === 'b' });
-  const u = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">${innen}</svg>`); einzel.set(key, u); return u;
+  const u = alsBild(SAETZE[satz], k); einzel.set(key, u); return u;
 }
