@@ -1,10 +1,11 @@
 // Dienstpass: jeden Monat eine Saison mit 20 Stufen. Punkte und Stufen werden immer aus den Partien berechnet.
 // Gespeichert wird nur, wer die Goldspur gekauft hat: players/<eigene pid>/taler/pass/<JJJJ-MM> = Zeitpunkt.
+import { tagVon as tag_ } from './zeit.js';
 import { info, monat } from './ehren.js';
 
 export const ERSTE = '2027-01', STUFEN = 20, JE_STUFE = 100, GOLDPREIS = 200;
 export const PKT = { partie: 70, sieg: 30, remis: 15, spass: 40, aufgabe: 60 }, AM_TAG = 5, PAAR_AM_TAG = 3, DOPPELT = 5;
-const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }), T = 864e5;
+const TAG = { format: tag_ }, T = 864e5;
 
 // Themen der Reihe nach, danach von vorn. Belohnung: Zahl = Taler, sonst eine Ware aus dem Laden
 export const THEMEN = [

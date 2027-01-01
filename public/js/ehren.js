@@ -1,13 +1,12 @@
 // Thron, Turniere und Erfolge. Alles wird aus den gewerteten Partien berechnet, gespeichert wird nur, wer an einem Turnier teilnimmt.
-import { Chess } from '../vendor/chess.js';
 import { START } from './elo.js';
 import { MODI } from './modi.js';
+import { tagVon, monat, monatsname } from './zeit.js';
+import { partieInfo, WERT } from './partieinfo.js';
 
-const DATUM = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' });
 const STUNDE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' });
-export const monat = t => { const p = DATUM.formatToParts(t), x = k => p.find(y => y.type === k).value; return x('year') + '-' + x('month'); };
-export const monatsname = m => new Date(m + '-15T12:00:00Z').toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
+export { monat, monatsname };
+const TAG = { format: tagVon };
 const punkte = (g, p) => g.res === '1/2-1/2' ? .5 : (g.res === '1-0') === (g.w === p) ? 1 : 0;
 const plaetze = (l, gleich) => { l.forEach((x, i) => x.platz = i && gleich(x, l[i - 1]) ? l[i - 1].platz : i + 1); return l; };
 
@@ -64,23 +63,10 @@ export function turnierStand(t, W) {
 }
 
 // ---------- Erfolge und Beute ----------
-const MAT = { p: 1, n: 3, b: 3, r: 5, q: 9 }, partieInfo = new Map();
+const infos = new Map();
 export function info(id, g) {
-  const da = partieInfo.get(id); if (da && da.moves === g.moves) return da;
-  const r = { moves: g.moves, matt: null, klein: {}, ep: {}, zweiD: {}, mat: 0, schlag: [], schach: { w: 0, b: 0 }, roch: {}, um: {} }; // mat: Material Weiß minus Schwarz am Ende
-  try {
-    const c = new Chess(g.fen || undefined); let z;
-    for (const u of (g.moves || '').split(' ').filter(Boolean)) {
-      z = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-      if (/[+#]$/.test(z.san)) r.schach[z.color]++; if (/[kq]/.test(z.flags)) r.roch[z.color] = true; if (z.promotion) r.um[z.color] = true;
-      if (z.captured) r.schlag.push([z.color, z.captured, z.piece]);
-      if (z.promotion && z.promotion !== 'q') r.klein[z.color] = true; if (z.flags.includes('e')) r.ep[z.color] = true;
-      if (z.promotion === 'q' && c.fen().split(' ')[0].split(z.color === 'w' ? 'Q' : 'q').length > 2) r.zweiD[z.color] = true;
-    }
-    for (const x of c.fen().split(' ')[0]) if (MAT[x.toLowerCase()]) r.mat += MAT[x.toLowerCase()] * (x < 'a' ? 1 : -1);
-    if (g.why === 'matt') r.matt = z.promotion || z.piece;
-  } catch {}
-  partieInfo.set(id, r); return r;
+  const da = infos.get(id); if (da && da.moves === g.moves) return da;
+  const r = partieInfo(g); infos.set(id, r); return r;
 }
 // Kürzel: [Name, wofür, Stufe (1 Bronze, 2 Silber, 3 Gold), Figur, geheim]
 export const ERFOLGE = {
@@ -147,7 +133,7 @@ export function beute(p, W) {
   for (const [id, g] of [...W.liste, ...W.spass || []]) if (g.kind === 'online' && (g.w === p || g.b === p)) {
     const f = g.w === p ? 'w' : 'b', gegner = f === 'w' ? g.b : g.w, l = info(id, g).schlag.filter(x => x[0] === f); r.partien++;
     if (g.why === 'matt' && !g.art && g.res === (f === 'w' ? '1-0' : '0-1')) r.matt++;
-    for (const [, was, womit] of l) { r.n[was]++; r.summe++; r.punkte += MAT[was]; r.mit[womit] = (r.mit[womit] || 0) + 1; r.gegen[gegner] = (r.gegen[gegner] || 0) + 1; }
+    for (const [, was, womit] of l) { r.n[was]++; r.summe++; r.punkte += WERT[was]; r.mit[womit] = (r.mit[womit] || 0) + 1; r.gegen[gegner] = (r.gegen[gegner] || 0) + 1; }
     if (l.length && l.length > (r.beste?.n || 0)) r.beste = { id, n: l.length };
   }
   return r;

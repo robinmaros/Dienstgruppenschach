@@ -35,7 +35,7 @@ const merke = { get: k => { try { return localStorage.getItem('dgs-' + k); } cat
 
 let store, ich = null, S = { players: {}, games: {}, offers: {}, presence: {}, admin: null }, W = berechne({}), L = Eh.leiter(W, 0), abos = [], verbunden = true;
 let roh = {}, rohAus = ''; // Partien aus der Datenbank; S.games enthält sie, wie sie nach der 24-Stunden-Frist gelten
-function spieleNeu() { const t = store.now(); rohAus = Fr.abgelaufene(roh, t); S.games = Fr.stand(roh, t); W = berechne(S.games); L = Eh.leiter(W, t); kontoC = gabenC = null; passC = {}; }
+function spieleNeu() { const t = store.now(); rohAus = Fr.abgelaufene(roh, t); S.games = Fr.stand(roh, t); W = berechne(S.games); L = Eh.leiter(W, t); vergiss(); }
 let offen = null, ply = null, setBrett = null, gemeldet = null, ansicht = '';
 Fx.stelle(merke.get('leben') || ''); De.setze(merke.get('stil') || '');
 
@@ -59,7 +59,9 @@ const gaben = () => gabenC ??= (l => {
   return { l, waren };
 })(Ta.gaben(S.players));
 // Der Dienstpass wird für andere nur berechnet, wenn sie etwas daraus tragen oder beschenkt werden sollen
-let passC = {};
+let passC = {}, titelC = null, standC = {};
+// Alles Berechnete verwerfen, wenn sich Partien oder Spieler geändert haben
+function vergiss() { kontoC = gabenC = titelC = null; passC = {}; standC = {}; }
 const passVon = p => passC[p] ??= Ps.pass(p, { W, t: S.players[p]?.taler, jetzt: store.now() });
 // Stellvertreter ernennt der Verwalter. Die Datenbank-Regeln setzen dieselben Grenzen: Sein Konto bleibt für sie tabu
 let vertreterGeht = null; // null: noch nicht geladen, false: die neuen Regeln fehlen noch
@@ -984,13 +986,27 @@ async function neueVersion() {
   if (document.hidden || $('#neuda') || Date.now() - neuGeprueft < 6e4) return; neuGeprueft = Date.now();
   const v = +(await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')).match(/schach-v(\d+)/)?.[1];
   if (!(v > Ne.VERSION) || $('#neuda')) return;
-  const b = document.createElement('button'); b.id = 'neuda'; b.type = 'button'; b.textContent = 'Es gibt eine neue Version. Jetzt laden'; b.onclick = () => location.reload(); document.body.append(b);
+  const b = document.createElement('button'); b.id = 'neuda'; b.type = 'button'; b.textContent = 'Es gibt eine neue Version. Jetzt laden'; b.onclick = () => holeVersion(b); document.body.append(b);
+}
+// Die neue Version zuerst vollständig aufs Gerät laden, dann neu starten
+async function holeVersion(b) {
+  b.disabled = true; b.textContent = 'Wird geladen …';
+  const sw = navigator.serviceWorker, r = await sw?.getRegistration().catch(() => null), neu = async () => { const k = (await caches.keys()).filter(x => /^schach-v\d+$/.test(x)).map(x => +x.slice(8)); return Math.max(0, ...k) > Ne.VERSION && !r.installing; };
+  if (r) { r.update().catch(() => {}); for (let i = 0; i < 60 && !await neu(); i++) await new Promise(f => setTimeout(f, 250)); }
+  location.reload();
+}
+// Wurde beim Öffnen gerade eine neue Version geholt: gleich neu laden, solange noch niemand etwas tut, sonst nur anbieten
+const geoeffnet = Date.now(); let angefasst = false; for (const a of ['pointerdown', 'keydown']) addEventListener(a, () => { angefasst = true; }, { once: true, capture: true });
+async function versionDa() {
+  const v = Math.max(0, ...(await caches.keys()).map(x => +x.match(/^schach-v(\d+)$/)?.[1] || 0)); if (!(v > Ne.VERSION)) return;
+  if (!angefasst && Date.now() - geoeffnet < 2e4) return location.reload();
+  neuGeprueft = 0; neueVersion();
 }
 document.addEventListener('visibilitychange', neueVersion); setInterval(neueVersion, 18e5);
 const STUFE = { 1: 'Bronze', 2: 'Silber', 3: 'Gold' };
 const verdeckt = geheim => geheim && S.admin !== ich; // der Verwalter kennt auch die geheimen Erfolge
 const medaille = (k, zu) => { const [, , st, f, geheim] = Eh.ERFOLGE[k]; return `<span class="medaille s${st}${zu ? ' fehlt' : ''}">${zu && verdeckt(geheim) ? '<b>?</b>' : figur('w', f)}</span>`; };
-const meinStand = (p = ich) => Eh.erfolgsstand(p, W, S.players[p]?.bot, L, store.now(), (titel()[p] || []).map(t => t.art), Ta.goldZahl(S.players[p]?.taler, gaben().waren[p]));
+const meinStand = (p = ich) => standC[p] ??= Eh.erfolgsstand(p, W, S.players[p]?.bot, L, store.now(), (titel()[p] || []).map(t => t.art), Ta.goldZahl(S.players[p]?.taler, gaben().waren[p]));
 function konfetti(stufe) {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const huelle = dlg.querySelector('.konfetti'), farben = [['#c98352', '#f0c9a8', '#fff'], ['#c9d3dc', '#7fa6c9', '#fff'], ['#f2c14e', '#ff7a45', '#fff3c4', '#6fd3a5']][stufe - 1]; if (!huelle) return;
@@ -1136,10 +1152,11 @@ const turniere = () => S.players[S.admin]?.turnier || {};
 const gemeldetFuer = id => aktive().filter(p => S.players[p].dabei?.[id]);
 // Alle Titel: { pid: [{ art, text }] }
 function titel() {
+  if (titelC) return titelC;
   const t = {}, gib = (p, x) => (t[p] ??= []).push(x);
   for (const [id, x] of Object.entries(turniere())) if (x.start) for (const p of Eh.turnierStand(x, W).sieger) gib(p, { art: 'turnier', text: x.name, id, ts: x.ende || Math.max(...Eh.turnierStand(x, W).paare.map(q => q.g?.end || 0)) });
   for (const m of Eh.meister(L, store.now())) gib(m.p, { art: 'monat', text: Eh.monatsname(m.monat), ts: m.ende });
-  return t;
+  return titelC = t;
 }
 const pokal = art => `<svg class="pokal ${art}" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5.6 5.6 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5.6 5.6 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z"/></svg>`;
 // Bilanz gegen eine Person aus meiner Sicht
@@ -1784,17 +1801,17 @@ async function login(fehler) {
 }
 
 function start(pid) {
-  ich = pid; neuGezeigt = false; let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
+  ich = pid; neuGezeigt = false; merke.set('drin', '1'); let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
   app.innerHTML = '<p class="lade">Lade Partien …</p>';
   const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; schautGerade = null; gemeldet = null; reaktDa = null; chatDa = null; if (dlg.open) dlg.close(); login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
     let erst = true;
     abos.push(store.on(k, v => {
       S[k] = v ?? (k === 'admin' ? null : {});
-      kontoC = gabenC = null; passC = {};
+      if (k !== 'presence' && k !== 'offers') vergiss();
       if (k === 'games') { roh = S.games; spieleNeu(); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); kontoC = null; passC = {}; if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); zuletztFrage(); pushHinweis(); tagesLohn(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); vergiss(); if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); zuletztFrage(); pushHinweis(); tagesLohn(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
@@ -1813,16 +1830,21 @@ function vertreterAbo() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && S.players[ich] && !gebannt()) { wettMelde(); tagesLohn(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && vertreterGeht === false) vertreterAbo(); });
 
+// Dauert das Verbinden zu lange: sagen, woran es liegt, und von selbst weitermachen, sobald wieder Netz da ist
+const ohneNetz = () => { const l = $('.lade'); if (!l || $('#ohnenetz')) return; l.innerHTML = '<b id="ohnenetz">Keine Verbindung</b><br>Sobald du wieder Internet hast, geht es von selbst weiter.<br><br><button class="b" onclick="location.reload()">Erneut versuchen</button>'; };
+setTimeout(ohneNetz, navigator.onLine === false ? 1500 : 9000); addEventListener('online', () => { if ($('#ohnenetz')) location.reload(); });
 try {
   const config = CONFIG || (globalThis.SCHACH_CONFIG ?? null);
   store = config ? await (await import('./store.js')).firebaseStore(config) : (await import('./demo.js')).demoStore();
-  const p = await store.wer();
-  if (p) start(p); else await login();
+  const vorabAus = merke.get('drin') && store.vorab?.(), p = await store.wer();
+  if (p) start(p); else { vorabAus?.(); await login(); }
+  if (p) vorabAus?.();
 } catch (e) {
   console.error(e);
   app.innerHTML = `<div class="login">${figur('w', 'n')}<div><h1>Dienstgruppenschach</h1><p>Die Datenbank ist nicht erreichbar. Prüfe deine Internetverbindung.</p><button class="b voll" onclick="location.reload()">Neu laden</button></div></div>`;
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', versionDa);
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => { if (typeof e.data?.hash === 'string') location.hash = e.data.hash; });
 }

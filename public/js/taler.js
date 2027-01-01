@@ -1,5 +1,6 @@
 // Taler: Spielgeld ohne Gegenwert. Das Guthaben wird nie gespeichert, sondern aus Partien, Thron, Erfolgen und Ausgaben berechnet.
 // Gespeichert wird nur, was jemand gekauft, angelegt, ausgesetzt oder gewettet hat, jeweils unter players/<eigene pid>/taler.
+import { tagVon as tag_ } from './zeit.js';
 import { ERFOLGE } from './ehren.js';
 import { erwartung } from './elo.js';
 import { stand as aufgabenStand } from './aufgaben.js';
@@ -8,7 +9,7 @@ import { NAME_PREIS, namenKosten, namenZahlungen } from './namen.js';
 export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 }, raetsel: 5, serie: 15, login: [2, 3, 4, 5, 6, 7, 15], bot: { 1: 3, 2: 3, 3: 6, 4: 10 } };
 export const PAAR_AM_TAG = 5, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
 export const KOPF_FRIST = 30 * 864e5, KOPF_MIN = 1, KOPF_MAX = 200, WETT_ZUEGE = 10, WETT_MAX = 50, QUOTE_MAX = 4;
-const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
+const TAG = { format: tag_ };
 
 // ---------- Laden ----------
 // Profilbild: [Name, Preis, Figurensatz, Figur, Hintergrund]. Was in NUR_GABE steht, kann man nicht für sich selbst kaufen.

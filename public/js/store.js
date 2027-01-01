@@ -21,8 +21,11 @@ export async function firebaseStore(config) {
   let skew = 0;
   FB.onValue(ref('.info/serverTimeOffset'), s => { skew = s.val() || 0; });
 
+  // Ruft die Daten schon ab, während wer() noch prüft, wer angemeldet ist. Gibt eine Funktion zum Beenden zurück
+  const vorab = () => { const l = ['players', 'games', 'offers', 'presence', 'admin'].map(k => FB.onValue(ref(k), () => {}, () => {})); return () => l.forEach(f => f()); };
+
   return {
-    demo: false, TS: FB.serverTimestamp(), now: () => Date.now() + skew, update,
+    demo: false, vorab, TS: FB.serverTimestamp(), now: () => Date.now() + skew, update,
     on: (path, cb, err) => FB.onValue(ref(path), s => cb(s.val()), err),
     gegruendet: async () => !!(await get('founded')),
     // Gruppencode: der erste Aufruf legt ihn fest, danach muss er stimmen

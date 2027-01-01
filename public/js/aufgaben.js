@@ -1,11 +1,12 @@
 // Aufgaben: täglich für alle gleich, wöchentlich nach Stärke, dazu Thron-Aufgaben. Nichts davon wird gespeichert, alles folgt aus Partien, Rätseln und Botsiegen.
+import { tagVon as tag_ } from './zeit.js';
 import { info } from './ehren.js';
 import { raetselTage, botTage } from './taler.js';
 
 export const AB = '2027-01-01'; // vorher Gespieltes zählt nicht
 export const PREIS = { allein: 5, partie: 10, bonus: 25, herausforderung: [30, 40, 60], fordern: 20, verteidigen: 50 };
 export const GRUPPE = ['Einsteiger', 'Mittelfeld', 'Spitze'];
-const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }), nr = tag => Date.parse(tag) / 864e5, mod = (a, b) => (a % b + b) % b;
+const TAG = { format: tag_ }, nr = tag => Date.parse(tag) / 864e5, mod = (a, b) => (a % b + b) % b;
 const wocheVon = tag => Math.floor((nr(tag) + 3) / 7), wochentag = tag => mod(nr(tag) + 3, 7); // Montag = 0; 1.1.1970 war ein Donnerstag
 const weg = (x, ...f) => x.i.schlag.filter(s => s[0] === x.f && f.includes(s[1])).length;
 
