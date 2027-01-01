@@ -1,9 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
-  [62, '2027-01-01T05:53Z', 'Sofort da', ['Beim Öffnen siehst du sofort die Startseite.', 'Ein Zug aus dem Funkloch geht nicht mehr verloren, auch wenn du die App schließt.']],
-  [61, '2027-01-01T05:41Z', 'Aufgeräumt', ['Alle Einstellungen findest du jetzt an einer Stelle: oben rechts auf dein Bild, dann „Einstellungen“.', 'Nach deinem Zug bringt dich ein Knopf direkt zur nächsten Partie, in der du dran bist.', 'Unter „Partien“ kannst du nur deine eigenen anzeigen.', 'Texte sind in den Designs mit Hintergrundbild besser lesbar.']],
-  [60, '2027-01-01T05:30Z', 'Schneller', ['Die App startet jetzt deutlich schneller und reagiert flüssiger.']],
+  [63, '2027-01-01T06:00Z', 'Schneller und aufgeräumt', ['Die App ist beim Öffnen sofort da und reagiert flüssiger.', 'Alle Einstellungen an einer Stelle: oben rechts auf dein Bild, dann „Einstellungen“.', 'Nach deinem Zug bringt dich ein Knopf direkt zur nächsten Partie, in der du dran bist.', 'Ein Zug ohne Internet geht nicht mehr verloren.']],
   [59, '2027-01-01T03:27Z', 'Startseite', ['Die Startseite hat ein neues, aufgeräumtes Design.']],
   [58, '2027-01-01T03:13Z', 'Tägliche Belohnung', ['Öffne die App einmal am Tag und hol dir einen Stempel. Die Taler steigen von Mal zu Mal: 2, 3, 4, 5, 6, 7 und beim siebten Stempel 15. Danach beginnt eine neue Karte.', 'Lässt du einen Tag aus, geht es einfach dort weiter, wo du warst.']],
   [57, '2026-12-31T20:58Z', 'Ruhige Leisten', ['!Kopf- und Menüleiste werden nicht mehr bei jeder Änderung neu aufgebaut und sollten auf dem iPhone nicht mehr flackern.']],

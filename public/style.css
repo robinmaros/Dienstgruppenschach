@@ -333,3 +333,4 @@ html:not([data-grund=keiner]) main h1{text-shadow:0 0 12px var(--bg),0 0 6px var
 .profil h1.lang{font-size:clamp(20px,6vw,32px);hyphens:auto}
 [data-schrift=kiwi] .schaufenster>div>b{font-size:22px}
 .vorbild{position:relative}.vorbild button{pointer-events:none}.vorbild::before{content:"";position:absolute;z-index:2;top:0;left:0;height:3px;width:30%;background:var(--link);border-radius:0 3px 3px 0;opacity:0;animation:vorbild 1.1s ease-in-out .6s infinite alternate}@keyframes vorbild{from{left:0;opacity:.9}to{left:70%;opacity:.9}}@media(prefers-reduced-motion:reduce){.vorbild::before{animation:none}}
+@media(max-width:600px){.seg:has(>:nth-child(4):last-child){display:grid;grid-template-columns:1fr 1fr}}

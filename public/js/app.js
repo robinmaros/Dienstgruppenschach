@@ -467,7 +467,7 @@ const akt = {
   async pgn() {
     const g = hole(offen), c = new Chess(g.fen || undefined); for (const z of partie(g).zuege) c.move(z.san);
     c.setHeader('White', name(g.w)); c.setHeader('Black', name(g.b)); c.setHeader('Result', g.res || '*'); c.setHeader('Event', 'Dienstgruppenschach');
-    try { await navigator.clipboard.writeText(c.pgn()); toast('PGN kopiert, z. B. zur Analyse bei Lichess.'); } catch { toast('Kopieren ist hier nicht möglich.'); }
+    try { await navigator.clipboard.writeText(c.pgn()); toast('Züge kopiert. Du kannst sie zum Beispiel bei Lichess einfügen.'); } catch { toast('Kopieren ist hier nicht möglich.'); }
   },
   async loeschen(id) { if (await frage('Partie endgültig löschen? Die Rangliste wird neu berechnet.', 'Löschen', true) && await tu({ ['games/' + id]: null }, 'Gelöscht.')) location.hash = 'partien'; },
   async vertreter(p) { // nur Verwalter
@@ -1453,18 +1453,18 @@ function spielBild() {
   const jk = ['w', 'b'].filter(f => g.joker?.[f]).map(f => g[f] === ich ? 'Du hast deinen Joker eingesetzt.' : `${nm(g[f])} hat den Joker eingesetzt.`).join(' ');
   $('#modus').innerHTML = g.modus && Mo.MODI[g.modus] ? `<span class="mchip">${modusName(g)}</span> ${Mo.MODI[g.modus][1]}${jk ? `<br><b>${jk}</b>` : ''}` : '';
   const wahlB = (a, t, k = '', v = '') => `<button class="b ${k}" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
-  $('#knoepfe').innerHTML = g.kind === 'bot' ? (id !== 'bot' ? wahlB('pgn', 'PGN kopieren') + (g.von === ich ? wahlB('botweg', 'Nicht mehr teilen', '', id) : '')
-    : live ? wahlB('aufgeben', 'Aufgeben') + (g.n > (g.w === ich ? 0 : 1) ? wahlB('zurueck', 'Zug zurücknehmen') : '') : wahlB('botteilen', 'Ergebnis teilen', 'voll') + wahlB('botneu', 'Neue Partie') + wahlB('pgn', 'PGN kopieren')) : live && dabei(g) ? [
+  $('#knoepfe').innerHTML = g.kind === 'bot' ? (id !== 'bot' ? wahlB('pgn', 'Züge kopieren') + (g.von === ich ? wahlB('botweg', 'Nicht mehr teilen', '', id) : '')
+    : live ? wahlB('aufgeben', 'Aufgeben') + (g.n > (g.w === ich ? 0 : 1) ? wahlB('zurueck', 'Zug zurücknehmen') : '') : wahlB('botteilen', 'Ergebnis teilen', 'voll') + wahlB('botneu', 'Neue Partie') + wahlB('pgn', 'Züge kopieren')) : live && dabei(g) ? [
     abgelaufen(g) && g.turn !== ich ? wahlB('sieg', 'Sieg wegen Zeit beanspruchen', 'voll') : '',
     g.modus === 'joker' && g.turn === ich && !g.joker?.[farbe(g, ich)] ? wahlB('joker', 'Joker: Bot fragen', 'voll') : '',
     g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
-    g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (leitung() ? wahlB('loeschen', 'Löschen', '', id) : '');
+    g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'Züge kopieren') + (leitung() ? wahlB('loeschen', 'Löschen', '', id) : '');
   // Gezogen, und woanders wartet noch jemand: direkt dorthin, am längsten Wartende zuerst
   const w = g.kind === 'online' && dabei(g) && !(live && (g.turn === ich || g.tc)) ? meine().filter(([k, x]) => k !== id && x.turn === ich).sort((x, y) => (x[1].last || 0) - (y[1].last || 0)) : [];
   if (w.length) $('#knoepfe').insertAdjacentHTML('afterbegin', `<a class="b voll" href="#spiel-${esc(w[0][0])}">Nächste Partie${w.length > 1 ? ` (${w.length} warten)` : `: ${nm(gegner(w[0][1]))}`}</a>`);
   if (dreiDarf(g) && !(g.status === 'done' && analysen.has(aKey(g)))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('drei', dreiWill() ? 'Normales Brett' : 'Zauberschach'));
-  if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
+  if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe [data-a=pgn]')?.insertAdjacentHTML('beforebegin', wahlB('analyse', 'Partie analysieren'));
   $('#reakt').innerHTML = reaktLeiste(g); $('#zuschauer').innerHTML = zuschauerBild(id); if ($('#pchat')) chatBild(id);
   $('#wetten').innerHTML = wettBild(id, g);
   analyseBild(g);
