@@ -1,6 +1,6 @@
 // Service Worker: Jede Version lädt ihre Dateien einmal vollständig herunter und kommt danach sofort vom Gerät.
 // Gibt es eine neue Version, wird sie im Hintergrund geholt; app.js lädt dann neu oder bietet es an (neueVersion).
-const CACHE = 'schach-v60';
+const CACHE = 'schach-v61';
 const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'manifest.webmanifest', 'icon-192.png',
   ...['abstimmung', 'analyse', 'app', 'aufgaben', 'bot', 'brett', 'chat', 'demo', 'design', 'effekte', 'ehren', 'elo', 'emoji', 'engine', 'figuren', 'frist', 'klar', 'konto', 'meldung', 'modi', 'namen', 'nebel', 'neues', 'partieinfo', 'pass', 'push', 'raetsel', 'saisonbilder', 'start', 'store', 'szenen', 'taler', 'tour', 'warum', 'zeit'].map(x => `js/${x}.js`), ...['chess', 'figuren', 'firebase'].map(x => `vendor/${x}.js`),
   ...['barlow-400', 'barlow-600', 'barlow-condensed-600', 'barlow-condensed-700'].map(x => `vendor/fonts/${x}.woff2`)];

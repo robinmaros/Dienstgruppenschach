@@ -474,6 +474,7 @@ const akt = {
   mattspielen() { probe({ fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', letzter: null, still: true, zuege: [] }); probe({ fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', letzter: ['h5', 'f7'], schach: 'bk', ende: true, matt: 'Weiß gewinnt', zuege: [] }); },
   vorspielen() { probe({ ...PROBE[0], still: true }); probe(PROBE[1]); },
   leben(v) { merke.set('leben', v); Fx.stelle(v); render(); probeZug(); },
+  partienwahl(v) { nurMeine = !!v; render(); },
   ton() { merke.set('ton', merke.get('ton') === 'aus' ? 'an' : 'aus'); render(); },
   // Benachrichtigungen
   pushhilfe() {
@@ -493,7 +494,7 @@ const akt = {
   },
   pushwahl(neu) {
     const ich_ = S.players[ich];
-    zeigeDlg(`<form class="pushh"><h2>${neu === true ? 'Geschafft! ' : ''}Worüber möchtest du etwas hören?</h2>${Object.entries(Pu.ARTEN).map(([k, [t, u]]) => `<label class="haken"><input type="checkbox" name="${k}"${Pu.will(ich_, k) ? ' checked' : ''}><span><b>${t}</b><small>${u}</small></span></label>`).join('')}<p class="klein">Gilt für alle deine Geräte. Ändern kannst du es jederzeit in deinem Profil.</p><button class="b voll breit">Speichern</button></form>`);
+    zeigeDlg(`<form class="pushh"><h2>${neu === true ? 'Geschafft! ' : ''}Worüber möchtest du etwas hören?</h2>${Object.entries(Pu.ARTEN).map(([k, [t, u]]) => `<label class="haken"><input type="checkbox" name="${k}"${Pu.will(ich_, k) ? ' checked' : ''}><span><b>${t}</b><small>${u}</small></span></label>`).join('')}<p class="klein">Gilt für alle deine Geräte. Ändern kannst du es jederzeit in den Einstellungen in deinem Profil.</p><button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = async e => { e.preventDefault(); const d = new FormData(e.target); if (await tu({ [`players/${ich}/pushwahl`]: Object.fromEntries(Object.keys(Pu.ARTEN).map(k => [k, d.has(k)])) })) { dlg.close(); pushAn() ? toast('Gespeichert.', 'Test senden', akt.pushtest) : toast('Gespeichert.'); } };
   },
   async pushaus() { await Pu.abmelden().catch(() => {}); merke.set('pushspaeter', '1'); tu({ [`players/${ich}/geraete/${geraetId()}`]: null }, 'Benachrichtigungen sind auf diesem Gerät aus.'); },
@@ -752,7 +753,7 @@ const akt = {
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/fragen`]: r || null }, { ohne: 'Partien ohne Uhr: Züge werden bestätigt.', immer: 'Alle Züge werden bestätigt.' }[r] || 'Züge gehen direkt raus.'); };
   },
   zuletzt() {
-    zeigeDlg(`<form class="zuletztf"><h2>Zuletzt online anzeigen?</h2><p>Die anderen sehen dann, wann du zuletzt in der App warst, zum Beispiel „vor 3 Std.“.</p><fieldset>${wahl('r', [['an', 'Ja, anzeigen'], ['aus', 'Nein, ausblenden']], S.players[ich]?.zuletzt || 'aus')}</fieldset><p class="klein">Der grüne Punkt, solange du die App offen hast, bleibt in jedem Fall. Ändern kannst du das jederzeit in deinem Profil.</p><button class="b voll breit">Speichern</button></form>`);
+    zeigeDlg(`<form class="zuletztf"><h2>Zuletzt online anzeigen?</h2><p>Die anderen sehen dann, wann du zuletzt in der App warst, zum Beispiel „vor 3 Std.“.</p><fieldset>${wahl('r', [['an', 'Ja, anzeigen'], ['aus', 'Nein, ausblenden']], S.players[ich]?.zuletzt || 'aus')}</fieldset><p class="klein">Der grüne Punkt, solange du die App offen hast, bleibt in jedem Fall. Ändern kannst du das jederzeit in den Einstellungen in deinem Profil.</p><button class="b voll breit">Speichern</button></form>`);
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/zuletzt`]: r }, r === 'an' ? 'Die anderen sehen, wann du zuletzt da warst.' : 'Deine Zeit ist für die anderen ausgeblendet.'); };
   },
   ruhe() {
@@ -1341,7 +1342,8 @@ function vRang() {
 const verlauf = p => [...W.liste, ...W.spass, ...Object.entries(geteilt())].filter(([, g]) => !p || g.w === p || g.b === p).sort(([, a], [, b]) => b.end - a.end);
 const zeile = ([id, g]) => { const d = W.delta[id]; return `<li><a href="#spiel-${esc(id)}"><span class="paar"><b class="${g.res === '1-0' ? 'sieg' : ''}">${nm(g.w)}</b><small>${d ? vorz(d.w) : ''}</small></span><strong>${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')}</strong><span class="paar re"><b class="${g.res === '0-1' ? 'sieg' : ''}">${nm(g.b)}</b><small>${d ? vorz(d.b) : ''}</small></span><small class="info">${g.kind === 'real' ? 'Am Brett' : g.kind === 'bot' ? `Gegen Bot${g.modus ? `, ${modusName(g)}` : ''}, ohne Wertung` : (g.modus ? `Spaßpartie ${modusName(g)}, ` : 'Online, ') + grund(g)} · ${wann(g.end)}</small></a></li>`; };
 let letztesSpiel = null, mehr = 40; akt.mehr = () => { mehr += 40; render(); };
-const vPartien = () => { const l = verlauf(); return `<main><h1>Partien</h1>${l.length ? `<ul class="partien">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : '<p class="leer">Hier erscheinen alle beendeten Partien, online und am Brett.</p>'}</main>`; };
+let nurMeine = false;
+const vPartien = () => { const alle = verlauf(), l = nurMeine ? verlauf(ich) : alle; return `<main><h1>Partien</h1>${alle.length ? `<div class="reiter wahl2">${[['', 'Alle'], ['ich', 'Meine']].map(([v, t]) => `<button type="button" data-a="partienwahl" data-v="${v}" aria-pressed="${nurMeine === !!v}">${t}</button>`).join('')}</div>` : ''}${l.length ? `<ul class="partien">${l.slice(0, mehr).map(zeile).join('')}</ul>${l.length > mehr ? '<button class="b breit" data-a="mehr">Ältere anzeigen</button>' : ''}` : `<p class="leer">${nurMeine ? 'Hier erscheinen deine beendeten Partien.' : 'Hier erscheinen alle beendeten Partien, online und am Brett.'}</p>`}</main>`; };
 
 function kurve(v) {
   if (v.length < 3) return '';
@@ -1359,15 +1361,27 @@ function erfolgTeil(p, hat, stand) {
     ${zeig.length ? `<h3>${erfAlle ? 'Noch offen' : 'Als Nächstes'}</h3><ul class="erfolge">${zeig.map(karte).join('')}</ul>` : ''}${offen_.length > 6 ? `<button class="b breit" data-a="erfalle">${erfAlle ? 'Weniger zeigen' : `Alle ${offen_.length} offenen zeigen`}</button>` : ''}`;
 }
 const pushTeil = () => `<h2>Benachrichtigungen</h2><p class="klein">${pushAn() ? 'Auf diesem Gerät eingeschaltet.' : 'Auf diesem Gerät ausgeschaltet.'}</p><div class="reihe links">${pushAn() ? '<button class="b" data-a="pushwahl">Worüber?</button><button class="b" data-a="pushtest">Test senden</button><button class="b" data-a="pushaus">Ausschalten</button>' : '<button class="b voll" data-a="pushhilfe">Einschalten</button>'}</div>`;
+// Alles, was man für sich selbst einstellt, an einer Stelle; rechts steht, was gerade gilt
+function vEinstellungen() {
+  const p = S.players[ich] || {}, z = (a, t, w, k = '') => `<li><button type="button" data-a="${a}"><b>${t}</b>${k ? `<small>${k}</small>` : ''}<span>${w}</span></button></li>`;
+  return `<main><p><a href="#spieler-${esc(ich)}">Zurück zum Profil</a></p><h1>Einstellungen</h1><ul class="einst">
+    ${z('fragen', 'Züge bestätigen', { ohne: 'Nur ohne Uhr', immer: 'Immer' }[p.fragen] || 'Aus', 'Vor dem Abschicken noch einmal nachfragen')}
+    ${z('ruhe', 'Reaktionen', { zu: 'Nur vom Gegner', alle: 'Keine' }[ruhe(ich)] || 'Alle', 'Emojis und Zurufe während der Partie')}
+    ${z('ton', 'Töne', merke.get('ton') === 'aus' ? 'Aus' : 'An', 'Nur auf diesem Gerät')}
+    ${z('zuletzt', 'Zuletzt online', p.zuletzt === 'an' ? 'Sichtbar' : 'Ausgeblendet', 'Ob die anderen sehen, wann du da warst')}
+    ${z('name', 'Name', nm(ich))}
+    <li><a href="#design"><b>Design</b><small>Farben, Brett, Figuren und Animationen</small><span>Ansehen</span></a></li></ul>
+    ${dienst() ? pushTeil() : ''}
+    <h2>Dieses Gerät</h2><div class="reihe links"><button class="b" data-a="abmelden">Abmelden</button></div></main>`;
+}
 function vSpieler(p) {
   if (!S.players[p]) return '<main><p class="leer">Diesen Spieler gibt es nicht.</p></main>';
   const s = W.stats[p], l = verlauf(p);
   const bil = p !== ich && bilanzText(p), t = titel()[p] || [], { hat, stand } = meinStand(p);
   const chef = S.admin === ich, admin = leitung(), verw = darfBei(p);
-  return `<main><div class="profil">${pbild(p, 'gr')}<div><h1>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}${hiess(S.players[p].taler, store.now()) ? `<p>Hieß vorher ${esc(hiess(S.players[p].taler, store.now()))}</p>` : ''}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${p === ich ? '' : online(p) ? '<p>Gerade online</p>' : zuletzt(p) ? `<p>${zuletzt(p).replace('z', 'Z')}</p>` : ''}${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}${chef ? `<small class="ptaler">${taler(guthaben(p))}</small>` : ''}</strong></div>
+  return `<main><div class="profil">${pbild(p, 'gr')}<div><h1${name(p).split(/[\s-]/).some(x => x.length > 8) ? ' class="lang"' : ''}>${nm(p)}${platz(p) === 1 ? krone : ''}</h1>${beiname(p)}${hiess(S.players[p].taler, store.now()) ? `<p>Hieß vorher ${esc(hiess(S.players[p].taler, store.now()))}</p>` : ''}<p>${platz(p) ? platz(p) === 1 ? 'Sitzt auf dem Thron' : `Platz ${platz(p)} in der Thronfolge` : 'Noch ohne Wertung'}${s ? `, ${s.s} ${s.s === 1 ? "Sieg" : "Siege"}, ${s.u} Remis, ${s.n} ${s.n === 1 ? "Niederlage" : "Niederlagen"}` : ''}</p>${p === ich ? '' : online(p) ? '<p>Gerade online</p>' : zuletzt(p) ? `<p>${zuletzt(p).replace('z', 'Z')}</p>` : ''}${bil ? `<p>Du gegen ${nm(p)}: <b>${bil}</b></p>` : ''}${kopfAuf(p) ? `<p class="kg">Kopfgeld ${taler(kopfAuf(p))}</p>` : ''}</div><strong>${elo(p)}${chef ? `<small class="ptaler">${taler(guthaben(p))}</small>` : ''}</strong></div>
     ${s ? kurve(s.verlauf) : ''}
-    <div class="reihe links">${p === ich ? `<a class="b voll" href="#laden">Zum Laden</a><button class="b" data-a="ton">Töne ${merke.get('ton') === 'aus' ? 'einschalten' : 'ausschalten'}</button><button class="b" data-a="fragen">Züge bestätigen</button><button class="b" data-a="ruhe">Reaktionen einstellen</button><button class="b" data-a="zuletzt">Zuletzt online: ${S.players[p].zuletzt === 'an' ? 'an' : 'aus'}</button><button class="b" data-a="name">Name ändern</button><button class="b" data-a="tour">Einführung ansehen</button><button class="b" data-a="neues">Was ist neu?</button><a class="b" href="#ideen">Ideen und Fehler</a><button class="b" data-a="abmelden">Abmelden</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
-    ${p === ich && dienst() ? pushTeil() : ''}
+    <div class="reihe links">${p === ich ? `<a class="b voll" href="#einstellungen">Einstellungen</a><a class="b" href="#ideen">Ideen und Fehler</a><button class="b" data-a="neues">Was ist neu?</button><button class="b" data-a="tour">Einführung ansehen</button>` : `<button class="b voll" data-a="fordern" data-v="${esc(p)}">Herausfordern</button><button class="b" data-a="eintragen" data-v="${esc(p)}">Ergebnis eintragen</button><button class="b" data-a="gabe" data-v="${esc(p)}">Taler schenken</button><button class="b" data-a="kopfgeld" data-v="${esc(p)}">Kopfgeld aussetzen</button>`}</div>
     ${t.length ? `<h2>Pokale</h2><ul class="pokale">${t.map(x => `<li>${pokal(x.art)}<b>${x.art === 'monat' ? 'Meister' : 'Turniersieg'}</b><small>${esc(x.text)}</small></li>`).join('')}</ul>` : ''}
     ${ordenTeil(p)}
     ${beuteTeil(p)}
@@ -1427,6 +1441,9 @@ function spielBild() {
     g.n < 2 ? wahlB('abbrechen', 'Abbrechen') : wahlB('aufgeben', 'Aufgeben'),
     g.draw === ich ? '' : wahlB('remis', g.draw ? 'Remis annehmen' : 'Remis anbieten', g.draw ? 'voll' : ''),
     g.turn !== ich ? wahlB('erinnern', 'Erinnern') : ''].join('') : (dabei(g) && !live ? wahlB('revanche', 'Revanche', 'voll') : '') + wahlB('pgn', 'PGN kopieren') + (leitung() ? wahlB('loeschen', 'Löschen', '', id) : '');
+  // Gezogen, und woanders wartet noch jemand: direkt dorthin, am längsten Wartende zuerst
+  const w = g.kind === 'online' && dabei(g) && !(live && (g.turn === ich || g.tc)) ? meine().filter(([k, x]) => k !== id && x.turn === ich).sort((x, y) => (x[1].last || 0) - (y[1].last || 0)) : [];
+  if (w.length) $('#knoepfe').insertAdjacentHTML('afterbegin', `<a class="b voll" href="#spiel-${esc(w[0][0])}">Nächste Partie${w.length > 1 ? ` (${w.length} warten)` : `: ${nm(gegner(w[0][1]))}`}</a>`);
   if (dreiDarf(g) && !(g.status === 'done' && analysen.has(aKey(g)))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('drei', dreiWill() ? 'Normales Brett' : 'Zauberschach'));
   if (!live && n > 3 && P.ok && !['huegel', 'drei'].includes(g.modus) && !analysen.has(aKey(g))) $('#knoepfe').insertAdjacentHTML('beforeend', wahlB('analyse', 'Partie analysieren'));
   $('#reakt').innerHTML = reaktLeiste(g); $('#zuschauer').innerHTML = zuschauerBild(id); if ($('#pchat')) chatBild(id);
@@ -1707,7 +1724,7 @@ function render() {
   } else {
     offen = null; drei = null;
     const y = scrollY;
-    seite(m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'aufgaben' ? vAufgaben() : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
+    seite(m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'einstellungen' ? vEinstellungen() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'aufgaben' ? vAufgaben() : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if (h === 'raetsel') { rzBrett = brett($('#rbrett'), rzZug, Fx); rz.still = true; rzBild(); }
     if (h === 'zauberschach') zauberRuhe();
