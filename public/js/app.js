@@ -1423,10 +1423,10 @@ function spielBild() {
 const zahl = q => String(q).replace('.', ',');
 // Für alle sichtbar: wer auf wen wie viel setzt, offene zuerst, Entschiedenes noch drei Tage
 function wettListe() {
-  const l = Ta.wetten(S.players, S.games).filter(x => S.games[x.id] && S.players[x.auf] && (x.stand === 'offen' || store.now() - S.games[x.id].end < 3 * 864e5)).sort((a, b) => (b.stand === 'offen') - (a.stand === 'offen') || b.ts - a.ts).slice(0, 12);
+  const l = Ta.wetten(S.players, S.games).filter(x => S.games[x.id] && S.players[x.auf] && x.stand === 'offen').sort((a, b) => b.ts - a.ts).slice(0, 12);
   if (!l.length) return '';
   const wer_ = p => p === ich ? 'Du' : nm(p), auf = p => p === ich ? 'dich' : nm(p);
-  return `<h2>Wetten</h2><ul class="liste">${l.map(x => { const g = S.games[x.id]; return `<li><a href="#spiel-${esc(x.id)}"><b>${wer_(x.von)}</b> ${x.von === ich ? 'hast' : 'hat'} ${x.n} auf <b>${auf(x.auf)}</b> gesetzt<small class="bil">gegen ${auf(g.w === x.auf ? g.b : g.w)}, Quote ${zahl(x.q)}</small></a>${{ offen: '<small>läuft</small>', gewonnen: taler(`+${x.aus - x.n}`), verloren: '<small>verloren</small>', zurueck: '<small>Einsatz zurück</small>' }[x.stand]}</li>`; }).join('')}</ul>`;
+  return `<h2>Wetten</h2><ul class="liste">${l.map(x => { const g = S.games[x.id]; return `<li><a href="#spiel-${esc(x.id)}"><b>${wer_(x.von)}</b> ${x.von === ich ? 'hast' : 'hat'} ${x.n} auf <b>${auf(x.auf)}</b> gesetzt<small class="bil">gegen ${auf(g.w === x.auf ? g.b : g.w)}, Quote ${zahl(x.q)}</small></a><small>läuft</small></li>`; }).join('')}</ul>`;
 }
 // Für die Spieler selbst: wer an sie glaubt und wer nicht, mit einem Spruch, der je Wette gleich bleibt
 const GEGEN = [n => `${n} hält das wohl für leicht verdientes Geld.`, n => `${n} glaubt nicht an dich. Lässt du dir das gefallen?`, n => `${n} sucht im Laden schon aus, was es dafür gibt.`, () => 'Autsch. Zeit, dass das richtig teuer wird.', n => `Da ist sich ${n} aber sehr sicher.`];
@@ -1597,7 +1597,7 @@ async function zauberSchau() {
   el.querySelector('img')?.remove(); x.M.vorfuehrung(x.B, () => { if (el.isConnected && !el.querySelector('button')) el.insertAdjacentHTML('beforeend', '<button class="b voll" data-a="zauberschau">Nochmal ansehen</button>'); });
 }
 function vLaden() {
-  const c = konto(), [, ware] = Ta.REGALE[regal], L_ = Ta.LOHN, meineK = Ta.kopfgelder(S.players, W, store.now()).filter(k => k.von === ich).slice(0, 8), meineW = Ta.wetten(S.players, S.games).filter(x => x.von === ich).sort((a, b) => b.ts - a.ts).slice(0, 8);
+  const c = konto(), [, ware] = Ta.REGALE[regal], L_ = Ta.LOHN, meineK = Ta.kopfgelder(S.players, W, store.now()).filter(k => k.von === ich).slice(0, 8), meineW = Ta.wetten(S.players, S.games).filter(x => x.von === ich && x.stand === 'offen').sort((a, b) => b.ts - a.ts).slice(0, 8);
   const meineG = gaben().l.filter(x => x.von === ich || x.an === ich).slice(0, 10);
   // Alles sieht nur der Verwalter, sonst jeder nur, was er selbst bekommen oder als Stellvertreter vergeben hat
   const gs = [...Ta.geschenke(S.players, S.admin), ...Ta.verliehen(S.players, S.admin)].filter(x => S.admin === ich || x.an === ich || x.von === ich).sort((a, b) => b.ts - a.ts).slice(0, 15);
@@ -1618,7 +1618,7 @@ function vLaden() {
     ${gs.length ? `<h2>Vom Verwalter</h2>${S.admin === ich ? '<p class="klein">Die ganze Liste siehst nur du. Alle anderen sehen nur, was sie selbst betrifft.</p>' : ''}<ul class="liste">${gs.map(x => `<li><div><b>${nm(x.an)}</b><p>${x.ware ? `${wareName(x.ware)}, ` : ''}${esc(x.grund)}, ${x.von !== S.admin ? `von ${nm(x.von)}, ` : ''}${wann(x.ts)}</p></div>${x.ware ? '' : taler(x.n)}${S.admin === ich || (leitung() && x.von === ich) ? `<button class="b" data-a="${x.ware ? 'verleihweg' : 'geschenkweg'}" data-v="${esc(x.id)}" aria-label="Geschenk an ${nm(x.an)} zurücknehmen">×</button>` : ''}</li>`).join('')}</ul>` : ''}
     ${meineG.length ? `<h2>Deine Geschenke</h2><ul class="liste">${meineG.map(x => `<li><div><b>${x.von === ich ? `An ${nm(x.an)}` : `Von ${nm(x.von)}`}</b><p>${[x.ware ? wareName(x.ware) : '', esc(x.grund), wann(x.ts)].filter(Boolean).join(', ')}</p></div>${x.von === ich ? taler(`−${x.n}`) : x.ware ? '' : taler(`+${x.n}`)}</li>`).join('')}</ul>` : ''}
     ${meineK.length ? `<h2>Deine Kopfgelder</h2><ul class="liste">${meineK.map(k => `<li><div><b>${nm(k.auf)}</b><p>${k.stand === 'offen' ? `offen bis ${new Date(k.bis).toLocaleDateString('de-DE')}` : k.stand === 'verfallen' ? 'nicht geholt, Taler zurück' : `kassiert von ${nm(k.wer)}`}</p></div>${taler(k.n)}</li>`).join('')}</ul>` : ''}
-    ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>${{ offen: `läuft noch, Quote ${zahl(x.q)}`, gewonnen: 'gewonnen', verloren: 'verloren', zurueck: 'Einsatz zurück' }[x.stand]}</p></div>${taler(x.stand === 'gewonnen' ? `+${x.aus - x.n}` : x.stand === 'verloren' ? `−${x.n}` : x.n)}</li>`).join('')}</ul>` : ''}</main>`;
+    ${meineW.length ? `<h2>Deine Wetten</h2><ul class="liste">${meineW.map(x => `<li><div><b>${nm(x.auf)}</b><p>läuft noch, Quote ${zahl(x.q)}</p></div>${taler(x.n)}</li>`).join('')}</ul>` : ''}</main>`;
 }
 function vIdeen() {
   const admin = leitung(), l = Me.meldungen(S.players, admin ? null : ich), alt = +merke.get('antwort-' + ich) || 0, neu = Math.max(0, ...l.filter(x => x.von === ich).map(x => x.ats)); if (neu > alt) merke.set('antwort-' + ich, neu);

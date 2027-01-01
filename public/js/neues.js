@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [59, '2027-01-01T03:27Z', 'Startseite', ['Die Startseite hat ein neues, aufgeräumtes Design.']],
   [58, '2027-01-01T03:13Z', 'Tägliche Belohnung', ['Öffne die App einmal am Tag und hol dir einen Stempel. Die Taler steigen von Mal zu Mal: 2, 3, 4, 5, 6, 7 und beim siebten Stempel 15. Danach beginnt eine neue Karte.', 'Lässt du einen Tag aus, geht es einfach dort weiter, wo du warst.']],
   [57, '2026-12-31T20:58Z', 'Ruhige Leisten', ['!Kopf- und Menüleiste werden nicht mehr bei jeder Änderung neu aufgebaut und sollten auf dem iPhone nicht mehr flackern.']],
   [56, '2026-12-31T20:52Z', 'Laden oben rechts', ['Unter deinen Talern steht jetzt „Laden“. Ein Tipp darauf bringt dich direkt hin.']],
