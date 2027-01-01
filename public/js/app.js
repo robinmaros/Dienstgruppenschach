@@ -1195,17 +1195,15 @@ function hinweise() {
 }
 
 // ---------- Rätsel des Tages ----------
+// Ein Kasten für alles Tägliche: oben die Aufgabe, darunter Rätsel, Bot und Dienstpass
 const tagwerk = () => {
-  const jetzt = store.now(), t = S.players[ich]?.taler, heute = Ta.tagVon(jetzt), da = Ta.raetselTage(t).some(x => x.tag === heute), n = Ta.serie(t, jetzt), b = Ta.botTage(t).find(x => x.tag === heute)?.n || 0, max = Ta.LOHN.bot[4];
-  return `<div class="tagwerk"><a href="#raetsel" class="${da ? 'fertig' : ''}"><b>Rätsel des Tages</b><small>${da ? `Gelöst. ${n > 1 ? `${n} Tage in Folge` : 'Morgen kommt das nächste'}` : `Matt in ${raetselAm(heute).art}, bringt ${Ta.LOHN.raetsel} Taler`}</small></a><button type="button" data-a="bot" class="${b === max ? 'fertig' : ''}"><b>Bot des Tages</b><small>${b === max ? 'Geschafft, morgen wieder' : b ? `${b} Taler geholt, bis ${max} möglich` : `Schlag ihn für ${Ta.LOHN.bot[1]} bis ${max} Taler`}</small></button></div>`;
+  const jetzt = store.now(), t = S.players[ich]?.taler, heute = Ta.tagVon(jetzt), da = Ta.raetselTage(t).some(x => x.tag === heute), b = Ta.botTage(t).find(x => x.tag === heute)?.n || 0, max = Ta.LOHN.bot[4], x = aufgabenJetzt(), d = x.tag, P = passVon(ich).jetzt, haken = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  return `<section class="heute"><a class="auftrag" href="#aufgaben"><span><small>${d.fertig ? 'Aufgabe geschafft' : 'Aufgabe des Tages'}</small><b>${d.fertig ? 'Alle Aufgaben ansehen' : d.a[1]}${!d.fertig && d.a[2] > 1 ? ` (${d.n}/${d.a[2]})` : ''}</b></span>${d.fertig ? haken : taler(`+${d.a[3] ? Au.PREIS.partie : Au.PREIS.allein}`)}</a>
+    <div class="drei3"><a href="#raetsel"><b>Rätsel</b><small>${da ? `${haken}Gelöst` : `+${Ta.LOHN.raetsel} Taler`}</small></a><button type="button" data-a="bot"><b>Tagesbot</b><small>${b === max ? `${haken}Besiegt` : b ? `noch +${max - b}` : `bis +${max} Taler`}</small></button><a href="#pass"><b>Dienstpass</b><small>${Ps.laeuft(jetzt) ? `Stufe ${P.stufe} von ${Ps.STUFEN}` : 'Bald'}</small></a></div></section>`;
 };
 // ---------- Aufgaben ----------
 const aufgabenJetzt = () => Au.stand(ich, { W, L, t: S.players[ich]?.taler, jetzt: store.now() });
 const wochenPunkte = x => `<span class="wtage" aria-label="${x.woche.tage} von ${x.noetig} Tagen geschafft">${x.wochentage.map(t => `<i class="${t.fertig ? 'da' : ''}${t.heute && x.laeuft ? ' heute' : ''}"></i>`).join('')}</span>`;
-function aufgabenStreifen() {
-  const x = aufgabenJetzt(), d = x.tag;
-  return `<a class="astreifen${d.fertig ? ' fertig' : ''}" href="#aufgaben"><div><b>${x.laeuft ? d.fertig ? 'Heutige Aufgabe geschafft' : 'Aufgabe des Tages' : 'Neu: Aufgaben'}</b><small>${!x.laeuft ? 'Los geht es am 1. Januar' : d.fertig ? 'Morgen kommt die nächste' : `${d.a[1]}${d.a[2] > 1 ? `, ${d.n} von ${d.a[2]}` : ''}`}</small></div>${wochenPunkte(x)}</a>`;
-}
 function vAufgaben() {
   const x = aufgabenJetzt(), d = x.tag, w = x.woche, P = Au.PREIS, k = L.liste[0], sitz = L.thron.at(-1)?.p === k ? k : null;
   const zeile = (titel_, text, n, ziel, preis, fertig) => `<li class="${fertig ? 'fertig' : ''}"><div>${titel_ ? `<em>${titel_}</em>` : ''}<b>${text}</b><span class="balken"><i style="width:${Math.min(1, n / ziel) * 100}%"></i></span><small>${fertig ? '✓ Geschafft' : ziel > 1 ? `${n} von ${ziel}` : 'Noch offen'}</small></div>${taler(`+${preis}`)}</li>`;
@@ -1270,10 +1268,9 @@ function vSpielen() {
   const ges = gesucht();
   const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
   return `<main class="zwei"><section>
-    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b gross" data-a="eintragen" data-v="">Ergebnis eintragen</button><button class="b gross" data-a="bot">${bot?.status === 'live' ? 'Botpartie fortsetzen' : 'Gegen Bot üben'}</button><button class="b gross" data-a="spass">Spaßpartie</button></div>
-    ${tagwerk()}${aufgabenStreifen()}${passStreifen()}${hinweise()}${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}
-    <h2>Deine Partien</h2>
-    ${m.length ? `<div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${g.tc && g.n > 1 ? wann(g.last) : frist(g)}</small>${ungelesen(id) ? `<span class="neuchat">${ungelesen(id) === 1 ? 'Neue Nachricht' : `${ungelesen(id)} neue Nachrichten`}</span>` : ''}</div></a>`).join('')}</div>` : '<p class="leer">Gerade läuft keine Partie. Fordere jemanden heraus oder schick eine Herausforderung an alle.</p>'}
+    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b" data-a="bot">${bot?.status === 'live' ? 'Bot: weiter' : 'Gegen Bot'}</button><button class="b" data-a="spass">Spaßpartie</button><button class="b" data-a="eintragen" data-v="">Eintragen</button></div>
+    ${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}${m.length ? `<h2>Deine Partien</h2><div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${g.tc && g.n > 1 ? wann(g.last) : frist(g)}</small>${ungelesen(id) ? `<span class="neuchat">${ungelesen(id) === 1 ? 'Neue Nachricht' : `${ungelesen(id)} neue Nachrichten`}</span>` : ''}</div></a>`).join('')}</div>` : ''}
+    ${tagwerk()}${hinweise()}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
     ${offene.length ? `<h2>Offene Ergebnisse</h2><p class="klein">Nur Verwalter und Stellvertreter sehen das. Bestätige, wenn der Gegner es vergisst.</p><ul class="liste">${offene.map(([id, g]) => `<li><div><b>${nm(g.w)} ${g.res === '1/2-1/2' ? '½ : ½' : g.res.replace('-', ' : ')} ${nm(g.b)}</b><p>eingetragen von ${nm(g.by)}, ${wann(g.end)}</p></div><div class="reihe"><button class="b" data-a="verwerfen" data-v="${esc(id)}">Löschen</button><button class="b" data-a="bestaetigen" data-v="${esc(id)}">Bestätigen</button></div></li>`).join('')}</ul>` : ''}
     ${ges.length ? `<h2>Gesucht</h2><p class="klein">Wer sie als Nächstes in einer gewerteten Partie schlägt, kassiert das Kopfgeld.</p><div class="steckbriefe">${ges.map(steckbrief).join('')}</div>` : ''}
@@ -1505,10 +1502,6 @@ const aktiv = (r, k) => r === 'design' ? De.stil.d === k : r === 'gold' ? an(ich
 // ---------- Dienstpass ----------
 const tageText = n => n === 1 ? 'nur noch heute' : `noch ${n} Tage`;
 const passBalken = x => x.stufe >= Ps.STUFEN ? 100 : x.punkte % Ps.JE_STUFE;
-function passStreifen() {
-  const t = store.now(), da = Ps.laeuft(t), th = Ps.thema(da ? Eh.monat(t) : Ps.ERSTE), x = passVon(ich).jetzt;
-  return `<a class="passstreifen t-${th.k}" href="#pass"><b>Dienstpass: ${th.name}</b>${da ? `<small>Stufe ${x.stufe} von ${Ps.STUFEN}</small><span class="balken"><i style="width:${passBalken(x)}%"></i></span>` : '<small>startet am 1. Januar</small>'}</a>`;
-}
 const passLohn = x => typeof x === 'number' ? `<span class="lohnbild">${muenze}</span><b>${x} Taler</b>` : (([r, k]) => `<span class="lohnbild">${r === 'titel' ? '<span class="schild">Titel</span>' : probeBild(r, k)}</span><b>${trenn(Ta.REGALE[r][1][k][0])}</b>`)(wareTeil(x));
 function vPass() {
   const t = store.now(), da = Ps.laeuft(t), P = passVon(ich), x = P.jetzt, m = da ? P.monat : Ps.ERSTE, th = Ps.thema(m), voll = x.stufe >= Ps.STUFEN, wR = Ps.wocheRest(t);
