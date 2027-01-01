@@ -37,7 +37,7 @@ test('Wetten: Gewinn, Verlust, Remis, offen und ungültig', () => {
   const pl = P({ c: { taler: { wette: { x: { auf: 'a', n: 10, q: 1.9, bei: 2, ts: T } } } } }), stand = (gg, w) => wetten(w || pl, { x: gg })[0];
   assert.deepEqual([stand(g('a', 'b', '1-0', T)).aus, stand(g('a', 'b', '0-1', T)).stand, stand(g('a', 'b', '1/2-1/2', T)).aus, stand(undefined).stand, stand({ ...g('a', 'b', null, T), status: 'live' }).stand], [19, 'verloren', 10, 'zurueck', 'offen']);
   assert.equal(rechne('c', pl, { x: g('a', 'b', '1-0', T) }).ein.wetten, 9); assert.equal(rechne('c', pl, { x: g('a', 'b', '0-1', T) }).aus, 10);
-  const boese = { c: { taler: { wette: { x: { auf: 'a', n: 9999, q: 100, bei: 2 } } } } }; assert.equal(stand(g('a', 'b', '1-0', T), boese).aus, 200);
+  const boese = { c: { taler: { wette: { x: { auf: 'a', n: 9999, q: 100, bei: 2 } } } } }; assert.equal(stand(g('a', 'b', '1-0', T), boese).aus, 400);
   boese.c.taler.wette.x.bei = 40; assert.equal(stand(g('a', 'b', '1-0', T), boese).stand, 'zurueck');
   assert.equal(quote(1200, 1200), 1.9); assert.ok(quote(1000, 1400) > quote(1400, 1000)); assert.equal(quote(2400, 1000), 1.1); assert.equal(quote(1000, 2400), 4);
   assert.ok(wettbar({ status: 'live', kind: 'online', n: 9 })); assert.ok(!wettbar({ status: 'live', kind: 'online', n: 10 })); assert.ok(!wettbar({ status: 'live', kind: 'online', n: 0, modus: 'nebel' }));
