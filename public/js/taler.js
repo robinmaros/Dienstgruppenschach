@@ -5,7 +5,7 @@ import { erwartung } from './elo.js';
 import { stand as aufgabenStand } from './aufgaben.js';
 import { NAME_PREIS, namenKosten, namenZahlungen } from './namen.js';
 
-export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 }, raetsel: 5, serie: 15, bot: { 1: 3, 2: 3, 3: 6, 4: 10 } };
+export const LOHN = { partie: 5, sieg: 15, spass: 2, spassSieg: 5, thron: 50, throntag: 5, pokal: 100, erfolg: { 1: 10, 2: 25, 3: 50 }, raetsel: 5, serie: 15, login: [2, 3, 4, 5, 6, 7, 15], bot: { 1: 3, 2: 3, 3: 6, 4: 10 } };
 export const PAAR_AM_TAG = 5, PARTIEN_AM_TAG = 10, SPASS_AM_TAG = 3; // mehr bringt am selben Tag keine Taler
 export const KOPF_FRIST = 30 * 864e5, KOPF_MIN = 1, KOPF_MAX = 200, WETT_ZUEGE = 10, WETT_MAX = 50, QUOTE_MAX = 4;
 const TAG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
@@ -177,11 +177,15 @@ export const botTage = t => Object.entries(t?.bot || {}).filter(([k, x]) => LOHN
 // Was ein Sieg gegen diese Stufe heute noch bringt
 export const botRest = (t, stufe, jetzt) => Math.max(0, LOHN.bot[stufe] - (botTage(t).find(x => x.tag === tagVon(jetzt))?.n || 0));
 
+// ---------- Tägliche Belohnung ----------
+// Gespeichert unter taler/login/<Tag> = Zeitpunkt. Steigt von Stempel zu Stempel, nach dem siebten beginnt eine neue Karte. Ausgelassene Tage schaden nicht
+export const loginTage = t => Object.entries(t?.login || {}).filter(([k, ts]) => echt(k, ts)).sort(([a], [b]) => a < b ? -1 : 1).map(([tag, ts], i) => ({ tag, ts, nr: i % LOHN.login.length + 1, n: LOHN.login[i % LOHN.login.length] }));
+
 // ---------- Guthaben ----------
 // hat: erreichte Erfolge, pokale: Zahl der Turnier- und Monatspokale
 // posten: einzelne Buchungen für den Kontoauszug (Erfolge, Pokale und Dienstpass ergänzt konto.js), ohne: Partien über der Tagesgrenze
 export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass }) {
-  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, raetsel: 0, bot: 0, aufgaben: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set(), posten = [], ohne = {}, buche = (art, ts, n, x) => posten.push({ art, ts, n, ...x });
+  const ein = { partien: 0, spass: 0, thron: 0, erfolge: 0, pokale: pokale * LOHN.pokal, kopf: 0, wetten: 0, trost: 0, raetsel: 0, bot: 0, login: 0, aufgaben: 0, pass: pass?.taler || 0, geschenke: geschenke(players, admin).reduce((a, x) => a + (x.an === p ? x.n : 0), 0) }, partie = {}, tage = {}, paare = {}, spassT = {}, thronT = new Set(), posten = [], ohne = {}, buche = (art, ts, n, x) => posten.push({ art, ts, n, ...x });
   const mit = g => g.w === p || g.b === p, siegt = g => g.res === (g.w === p ? '1-0' : '0-1');
   for (const [id, g] of W.liste) if (mit(g)) {
     const t = TAG.format(g.end), k = t + (g.w === p ? g.b : g.w); tage[t] = (tage[t] || 0) + 1; paare[k] = (paare[k] || 0) + 1;
@@ -198,6 +202,7 @@ export function konto(p, { players, games, W, L, hat, pokale, jetzt, admin, pass
   for (const k of hat) if (ERFOLGE[k]) ein.erfolge += LOHN.erfolg[ERFOLGE[k][2]];
   let aus = pass?.aus || 0; const t = players[p]?.taler;
   for (const x of raetselTage(t)) { const n = LOHN.raetsel + (x.voll ? LOHN.serie : 0); ein.raetsel += n; buche('raetsel', x.ts, n, { voll: x.voll }); }
+  for (const x of loginTage(t)) { ein.login += x.n; buche('login', x.ts, x.n, { nr: x.nr }); }
   for (const x of botTage(t)) { ein.bot += x.n; buche('bot', x.ts, x.n, { stufe: x.s }); }
   for (const x of aufgabenStand(p, { W, L, t, jetzt }).posten) { ein.aufgaben += x.n; buche('aufgabe', x.ts, x.n, { was: x.was, k: x.k, id: x.id }); if (x.id) partie[x.id] = (partie[x.id] || 0) + x.n; }
   for (const x of geschenke(players, admin)) if (x.an === p) buche('verwalter', x.ts, x.n, { grund: x.grund });

@@ -117,3 +117,10 @@ test('Diamant gibt es nur mit allen 16 goldenen Figuren', () => {
   const alle = Object.fromEntries(Object.keys(GOLD).map(k => ['gold-' + k, 5])), t = { kauf: alle, an: { diamant: true } }; assert.equal(traegt(t).dia, true); assert.equal(traegt(t).gold.length, 16);
   assert.equal(traegt({ kauf: alle }).dia, false); const { 'gold-pa': _, ...ohne } = alle; assert.equal(traegt({ kauf: ohne, an: { diamant: true } }).dia, false); assert.equal(traegt({ kauf: ohne, an: { diamant: true } }).gold.length, 0);
 });
+
+test('Tägliche Belohnung steigt, Pausen schaden nicht, falsche Einträge zählen nicht', async () => {
+  const { loginTage, tagVon, LOHN } = await import('../public/js/taler.js'), T0 = Date.UTC(2027, 1, 1, 9), D = 864e5, am = (...l) => Object.fromEntries(l.map(i => [tagVon(T0 + i * D), T0 + i * D]));
+  assert.deepEqual(loginTage({ login: am(0, 1, 2, 5, 9, 10, 20, 21) }).map(x => x.n), [...LOHN.login, LOHN.login[0]]); assert.ok(LOHN.login.every((n, i, l) => !i || n > l[i - 1]));
+  assert.equal(loginTage({ login: { '2027-02-01': T0 + D, quatsch: T0, '2027-02-03': 'x' } }).length, 0); assert.equal(loginTage(undefined).length, 0);
+  const players = { a: { name: 'A', taler: { login: am(0, 1, 2) } } }, c = { players, games: {}, W: { liste: [], spass: [], stats: {} }, L: { thron: [] }, hat: new Set(), pokale: 0, jetzt: T0 + 9 * D, admin: 'a' }; assert.equal(konto('a', c).stand, 9); assert.equal(auszug('a', c)[0].stand, 9);
+});
