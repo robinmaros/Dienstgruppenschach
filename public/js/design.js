@@ -75,7 +75,7 @@ export function anwenden() {
   const hilfe = istWelt(t.satz) && stil.z === 'c'; w.dataset.hilfe = hilfe ? 'an' : '';
   let z = document.getElementById('zeichen'); if (hilfe && !z) { z = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); z.id = 'zeichen'; z.setAttribute('width', 0); z.setAttribute('height', 0); z.style.position = 'absolute'; z.innerHTML = symbole('klassisch', 'k-'); document.body.append(z); }
   Fx.stelle(undefined, t.grund, t.art);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', f.gr);
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc && tc.content !== f.gr) tc.content = f.gr;
 }
 nacht.addEventListener('change', anwenden);
 const lies = s => (([d, b, f, h, m, , z]) => ({ d: DESIGNS[d] ? d : STANDARD.d, b: BRETTER[b] ? b : '', f: SAETZE[f] ? f : '', h, m, z }))(String(s || '').split('|'));

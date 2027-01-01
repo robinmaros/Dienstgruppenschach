@@ -5,7 +5,7 @@ let modus = null, grund = 'keiner', satz = 'klassisch';
 export const STUFEN = { voll: { name: 'Voll' }, brett: { name: 'Nur am Brett' }, aus: { name: 'Aus' } };
 export const stufe = () => modus || (ruhig.matches ? 'aus' : 'voll');
 
-const flaeche = z => { const c = document.createElement('canvas'); c.setAttribute('aria-hidden', 'true'); c.style.cssText = `position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:${z}`; document.body.append(c); return c; };
+const flaeche = z => { const c = document.createElement('canvas'); c.setAttribute('aria-hidden', 'true'); c.style.cssText = `position:fixed;inset:0 auto auto 0;pointer-events:none;z-index:${z}`; document.body.append(c); return c; };
 const LB = flaeche(-1), FX = flaeche(8), L = LB.getContext('2d'), F = FX.getContext('2d');
 const zf = (a, b) => a + Math.random() * (b - a), viele = (n, f) => Array.from({ length: n }, (_, i) => f(i)), TAU = Math.PI * 2;
 let W = 0, H = 0, k = 1, ox = 0, oy = 0, dpr = 1;
@@ -184,10 +184,14 @@ const WELT = {
   },
 };
 let szene = null, szeneVon = '', teil = [], t0 = performance.now(), letzt = 0, laeuft = false, scheu = 0;
+const mass = document.createElement('div'); mass.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none'; document.body.append(mass);
 function masse() {
-  dpr = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight;
+  // Auf dem Handy ändert sich die Höhe ständig (Adressleiste, Tastatur). Die Fläche bleibt dann, wie sie ist: Neu anlegen leert sie und flackert
+  mass.style.height = '100lvh'; const b = innerWidth, h = Math.max(innerHeight, mass.offsetHeight, b === W ? H : 0), d = Math.min(devicePixelRatio || 1, 1.5);
+  if (b === W && h === H && d === dpr) return;
+  dpr = d; W = b; H = h;
   k = Math.max(W / 1600, H / 1200); ox = (W - 1600 * k) / 2; oy = (H - 1200 * k) / 2;
-  for (const c of [LB, FX]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  for (const c of [LB, FX]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + 'px'; c.style.height = H + 'px'; }
   if (szene) maleSzene();
 }
 function maleSzene() { L.setTransform(dpr, 0, 0, dpr, 0, 0); L.clearRect(0, 0, W, H); if (szene) { L.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy); szene(L, stufe() === 'voll' ? (performance.now() - t0) / 1000 : 3.2); } }

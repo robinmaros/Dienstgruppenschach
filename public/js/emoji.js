@@ -4,7 +4,8 @@ import { SZENEN } from './szenen.js';
 export const FREI = ['👏', '😱', '😂', '🤔', '🔥', '🤝', '😎', '😅', '🥳', '😴', '👀', '🙈', '😤', '🤯', '💪', '🍀'];
 
 let laeuft = null;
-const beben = (st, n) => document.getElementById('app')?.animate(Array.from({ length: n + 1 }, (_, i) => ({ transform: i === 0 || i === n ? 'none' : `translate(${(i % 2 ? 1 : -1) * st * (1 - i / n)}px,${(i % 3 - 1) * st * .6 * (1 - i / n)}px)` })), { duration: n * 55 });
+// Nur den Inhalt wackeln lassen: Ein verschobenes #app nähme der unteren Leiste ihren festen Platz
+const beben = (st, n) => document.querySelector('#app > main')?.animate(Array.from({ length: n + 1 }, (_, i) => ({ transform: i === 0 || i === n ? 'none' : `translate(${(i % 2 ? 1 : -1) * st * (1 - i / n)}px,${(i % 3 - 1) * st * .6 * (1 - i / n)}px)` })), { duration: n * 55 });
 // Malfläche mit allem, was die Szenen brauchen
 export function flaeche(leinwand, B, H, stoss = () => {}) {
   const f = Math.min(2, devicePixelRatio || 1), c = leinwand.getContext('2d'), vorrat = new Map(), M = Math.min(B, H, 560); leinwand.width = B * f; leinwand.height = H * f;
