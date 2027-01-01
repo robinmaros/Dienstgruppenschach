@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [62, '2027-01-01T05:53Z', 'Sofort da', ['Beim Öffnen siehst du sofort die Startseite.', 'Ein Zug aus dem Funkloch geht nicht mehr verloren, auch wenn du die App schließt.']],
   [61, '2027-01-01T05:41Z', 'Aufgeräumt', ['Alle Einstellungen findest du jetzt an einer Stelle: oben rechts auf dein Bild, dann „Einstellungen“.', 'Nach deinem Zug bringt dich ein Knopf direkt zur nächsten Partie, in der du dran bist.', 'Unter „Partien“ kannst du nur deine eigenen anzeigen.', 'Texte sind in den Designs mit Hintergrundbild besser lesbar.']],
   [60, '2027-01-01T05:30Z', 'Schneller', ['Die App startet jetzt deutlich schneller und reagiert flüssiger.']],
   [59, '2027-01-01T03:27Z', 'Startseite', ['Die Startseite hat ein neues, aufgeräumtes Design.']],

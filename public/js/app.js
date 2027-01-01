@@ -9,6 +9,7 @@ import * as Pu from './push.js';
 import { schritte } from './tour.js';
 import * as Mo from './modi.js';
 import * as Au from './aufgaben.js';
+import { tagVon } from './zeit.js';
 import * as Ta from './taler.js';
 import * as Ps from './pass.js';
 import { saisonBild } from './saisonbilder.js';
@@ -211,10 +212,14 @@ function zeitEnde(id, g) {
   return tu({ ['games/' + id]: { ...g, status: 'done', why: 'zeit', res: nurKoenig ? '1/2-1/2' : verl === 'w' ? '0-1' : '1-0', end: store.TS } });
 }
 const laufend = new Set();
+let tagDa = '', gerechnet = Date.now(); // neuer Tag: neue Aufgabe, neuer Stempel, am Ersten neuer Monat
 setInterval(() => {
   if (!ich) return;
   startSchnitt();
-  if (Fr.abgelaufene(roh, store.now()) !== rohAus) { spieleNeu(); melde(); render(); }
+  const heute = tagVon(store.now());
+  if (Fr.abgelaufene(roh, store.now()) !== rohAus || (tagDa && tagDa !== heute)) { const neuerTag = tagDa && tagDa !== heute; spieleNeu(); melde(); render(); gerechnet = Date.now(); if (neuerTag && !document.hidden) tagesLohn(); }
+  else if (Date.now() - gerechnet > 3e5) { vergiss(); gerechnet = Date.now(); } // Kopfgelder und Geschenke laufen auch ab, wenn niemand etwas tut
+  tagDa = heute;
   for (const el of document.querySelectorAll('[data-uhr]')) {
     const g = S.games[offen]; if (!g) break;
     const r = rest(g, el.dataset.uhr); el.textContent = uhr(r); el.classList.toggle('knapp', r < 3e4 && g.status === 'live');
@@ -249,6 +254,15 @@ const fragt = g => { const f = S.players[ich]?.fragen; return verdacht || f === 
 const vorschlagJetzt = (id, g) => vorschlag?.id === id && vorschlag.n === g.n && g.status === 'live' && ply == null ? vorschlag : null;
 const FIGNAME = { k: 'König', q: 'Dame', r: 'Turm', b: 'Läufer', n: 'Springer', p: 'Bauer' };
 const zugText = z => z.flags.includes('k') ? 'Kurze Rochade' : z.flags.includes('q') ? 'Lange Rochade' : `${FIGNAME[z.piece]} von ${z.from} nach ${z.to}${z.promotion ? `, wird ${FIGNAME[z.promotion]}` : ''}`;
+// Ein Zug aus dem Funkloch geht nicht verloren: Er liegt auf dem Gerät, bis er angekommen ist, auch wenn die App zwischendurch zu war
+let unterwegs = null;
+function zugNachreichen() {
+  let u; try { u = JSON.parse(merke.get('unterwegs') || 'null'); } catch {} if (!u) return;
+  const g = S.games[u.id]; if (u.p !== ich || !g || g.status !== 'live' || g.turn !== ich || g.n !== u.n || !u.moves.startsWith(g.moves)) return merke.set('unterwegs', '');
+  const uci = u.moves.slice(g.moves.length).trim(), c = new Chess(partie(g).c.fen()); let z; try { z = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); } catch {} if (!z) return merke.set('unterwegs', '');
+  const neu = nachZug(g, uci); if (g.draw && g.draw !== ich) delete neu.draw;
+  toast(`Dein Zug gegen ${name(gegner(g))} war noch nicht angekommen und wird jetzt gesendet.`); sende(u.id, g, neu, z);
+}
 async function ziehe(z, sicher) {
   const id = offen, g = hole(id); if (!g || g.turn !== ich || g.status !== 'live') return;
   if (z.length > 1) { z = await umwandlung(z); if (!z) return render(); } else z = z[0];
@@ -261,7 +275,11 @@ async function ziehe(z, sicher) {
   if (id === 'bot') { botSetze(neu); return botDran(); }
   if (g.tc && g.n >= 2) { const f = farbe(g, ich), t = rest(g, f); if (t <= 0) return; neu[f + 't'] = Math.round(t) + g.inc; }
   if (g.draw && g.draw !== ich) delete neu.draw;
-  tu({ ['games/' + id]: neu }).then(ok => ok && sag('zug', gegner(g), ...neu.status === 'done'
+  if (!g.tc) merke.set('unterwegs', JSON.stringify({ p: ich, id, n: g.n, moves: neu.moves }));
+  sende(id, g, neu, z);
+}
+function sende(id, g, neu, z) {
+  tu({ ['games/' + id]: neu }).then(ok => { merke.set('unterwegs', ''); if (unterwegs === id) { unterwegs = null; spielBild(); } return ok; }).then(ok => ok && sag('zug', gegner(g), ...neu.status === 'done'
     ? [neu.why === 'matt' ? neu.art ? 'Partie verloren' : 'Schachmatt' : 'Partie beendet', neu.why === 'matt' ? `${name(ich)} hat gewonnen: ${deutsch(z.san)}.` : `Remis gegen ${name(ich)}.`]
     : ['Du bist dran', `${name(ich)} hat gezogen${g.modus === 'nebel' ? '' : `: ${deutsch(z.san)}`}${neu.draw === ich ? ' und bietet Remis an' : ''}.`], 'spiel-' + id));
 }
@@ -761,7 +779,7 @@ const akt = {
     dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const r = new FormData(e.target).get('r'); dlg.close(); tu({ [`players/${ich}/ruhe`]: r || null }, { zu: 'Reaktionen von Zuschauern sind aus.', alle: 'Alle Reaktionen sind aus.' }[r] || 'Du siehst wieder alle Reaktionen.'); };
   },
   analyse() { analyseStart(offen); const el = $('#spiel'); if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY, behavior: Fx.stufe() === 'aus' ? 'auto' : 'smooth' }); },
-  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; if (meinGeraet()) { await Pu.abmelden().catch(() => {}); await store.update({ [`players/${ich}/geraete/${geraetId()}`]: null }).catch(() => {}); } abos.forEach(f => f()); abos = []; const p = ich; if (schautGerade) await store.update({ [`players/${p}/schaut`]: null }).catch(() => {}); schautGerade = null; ich = null; gemeldet = null; reaktDa = null; chatDa = null; await store.abmelden(p).catch(() => {}); login(); },
+  async abmelden() { if (!await frage('Auf diesem Gerät abmelden?', 'Abmelden')) return; if (meinGeraet()) { await Pu.abmelden().catch(() => {}); await store.update({ [`players/${ich}/geraete/${geraetId()}`]: null }).catch(() => {}); } abos.forEach(f => f()); abos = []; const p = ich; if (schautGerade) await store.update({ [`players/${p}/schaut`]: null }).catch(() => {}); schautGerade = null; ich = null; gemeldet = null; reaktDa = null; chatDa = null; await store.abmelden(p).catch(() => {}); merke.set('bild', ''); login(); },
 };
 function stilSetze(x) {
   De.setze(x); merke.set('stil', De.alsText()); render();
@@ -1429,6 +1447,7 @@ function spielBild() {
   else if (g.draw && g.draw !== ich && dabei(g)) status = `<b>${nm(g.draw)} bietet Remis an</b> Ziehen lehnt ab.`;
   else if (g.turn === ich) status = `<b>Du bist dran</b> ${P.c.isCheck() ? 'Du stehst im Schach.' : g.tc && g.n < 2 ? 'Die Uhr startet nach dem ersten Zug beider Seiten.' : g.tc || g.kind === 'bot' ? '' : `${frist(g)} für deinen Zug`.replace('noch', 'Noch')}`;
   else if (istBot(g.turn)) status = `<b>${nm(g.turn)} überlegt</b>`;
+  else if (!verbunden && merke.get('unterwegs')?.includes(`"${id}"`)) { unterwegs = id; status = '<b>Zug noch nicht gesendet</b> Er geht raus, sobald du wieder Internet hast, auch wenn du die App schließt und später öffnest.'; }
   else status = `<b>${nm(g.turn)} ist am Zug</b> ${g.draw === ich ? 'Remis ist angeboten.' : g.tc ? '' : frist(g)}`;
   if (!prueft || id !== 'bot') $('#status').innerHTML = status; $('#status').className = live ? g.turn === ich ? 'dran' : '' : 'ende';
   const jk = ['w', 'b'].filter(f => g.joker?.[f]).map(f => g[f] === ich ? 'Du hast deinen Joker eingesetzt.' : `${nm(g[f])} hat den Joker eingesetzt.`).join(' ');
@@ -1819,7 +1838,7 @@ async function login(fehler) {
 
 function start(pid) {
   ich = pid; neuGezeigt = false; merke.set('drin', '1'); let da = 0, plan, erstesMal = true, zeigTour = true; botLade();
-  app.innerHTML = '<p class="lade">Lade Partien …</p>';
+  if (!$('.vorbild')) app.innerHTML = '<p class="lade">Lade Partien …</p>';
   const raus = () => { if (!ich) return; abos.forEach(f => f()); abos = []; ich = null; schautGerade = null; gemeldet = null; reaktDa = null; chatDa = null; if (dlg.open) dlg.close(); login('Bitte neu anmelden.'); };
   for (const k of ['players', 'games', 'offers', 'presence', 'admin']) {
     let erst = true;
@@ -1828,7 +1847,7 @@ function start(pid) {
       if (k !== 'presence' && k !== 'offers') vergiss();
       if (k === 'games') { roh = S.games; spieleNeu(); }
       if (erst) { erst = false; da++; }
-      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); vergiss(); if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); zuletztFrage(); pushHinweis(); tagesLohn(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
+      if (da === 5) { clearTimeout(plan); plan = setTimeout(() => { if (!ich) return; if (gebannt()) return render(); if (erstesMal) { erstesMal = false; const st = S.players[ich]?.stil; if (st) { De.setze(st); merke.set('stil', De.alsText()); } botDran(); pushPflege(); zugNachreichen(); } const erst_ = zeigTour; zeigTour = false; L = Eh.leiter(W, store.now()); vergiss(); if (!neuGezeigt) { neuGezeigt = true; neuigkeiten(); zuletztFrage(); pushHinweis(); tagesLohn(); } melde(); render(); if (erst_ && !S.players[ich]?.tour && ansicht === 'spielen' && !dlg.open) tour(); }, 0); }
     }, raus));
   }
   if (!store.demo) { let t; abos.push(store.on('.info/connected', v => { clearTimeout(t); t = setTimeout(() => { if (verbunden !== !!v) { verbunden = !!v; render(); } }, v ? 0 : 4000); })); }
@@ -1847,8 +1866,18 @@ function vertreterAbo() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && S.players[ich] && !gebannt()) { wettMelde(); tagesLohn(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ich && vertreterGeht === false) vertreterAbo(); });
 
+// Beim Öffnen sofort die zuletzt gesehene Startseite zeigen, bis die Daten da sind. Knöpfe darin reagieren erst danach
+function bildMerken() {
+  if (!ich || !S.players[ich] || gebannt() || store.demo) return;
+  try { const t = JSON.stringify([Ne.VERSION, kopf('spielen'), vSpielen()]); merke.set('bild', t.length < 6e5 ? t : ''); } catch {}
+}
+addEventListener('pagehide', bildMerken); document.addEventListener('visibilitychange', () => { if (document.hidden) bildMerken(); });
+if (merke.get('drin')) try {
+  const [v, k, m] = JSON.parse(merke.get('bild') || '[]');
+  if (v === Ne.VERSION) app.innerHTML = `<div id="kopf">${k}</div><div class="vorbild">${/^#?(spielen)?$/.test(location.hash) ? m : '<p class="lade">Lade …</p>'}</div>`;
+} catch {}
 // Dauert das Verbinden zu lange: sagen, woran es liegt, und von selbst weitermachen, sobald wieder Netz da ist
-const ohneNetz = () => { const l = $('.lade'); if (!l || $('#ohnenetz')) return; l.innerHTML = '<b id="ohnenetz">Keine Verbindung</b><br>Sobald du wieder Internet hast, geht es von selbst weiter.<br><br><button class="b" onclick="location.reload()">Erneut versuchen</button>'; };
+const ohneNetz = () => { const l = $('.lade'), vb = $('.vorbild'); if (!(l || vb) || $('#ohnenetz')) return; if (!l) return vb.insertAdjacentHTML('afterbegin', '<p class="demo rot" id="ohnenetz">Keine Verbindung. Du siehst den letzten Stand, er aktualisiert sich von selbst.</p>'); l.innerHTML = '<b id="ohnenetz">Keine Verbindung</b><br>Sobald du wieder Internet hast, geht es von selbst weiter.<br><br><button class="b" onclick="location.reload()">Erneut versuchen</button>'; };
 setTimeout(ohneNetz, navigator.onLine === false ? 1500 : 9000); addEventListener('online', () => { if ($('#ohnenetz')) location.reload(); });
 try {
   const config = CONFIG || (globalThis.SCHACH_CONFIG ?? null);
