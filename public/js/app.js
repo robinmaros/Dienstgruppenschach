@@ -909,7 +909,7 @@ function kinderAngleichen(alt, neu) {
   const a = [...alt.childNodes], n = [...neu.childNodes];
   n.forEach((x, i) => a[i] ? angleichen(a[i], x) : alt.append(x)); a.slice(n.length).forEach(x => x.remove());
 }
-const kopfTab = () => /^spiel(er)?-/.test(ansicht) ? '' : { elo: 'rangliste', turnier: 'rangliste', auszug: 'laden', zauberschach: 'laden', aufgaben: 'spielen' }[ansicht] || ansicht;
+const kopfTab = () => /^spiel(er)?-/.test(ansicht) ? '' : { elo: 'rangliste', turnier: 'rangliste', auszug: 'laden', zauberschach: 'laden', aufgaben: 'spielen' }[ansicht] || (ansicht.startsWith('lernen') ? 'spielen' : ansicht);
 const kopfNeu = () => { const k = $('#kopf'), t = document.createElement('template'); if (k) { t.innerHTML = kopf(kopfTab()); kinderAngleichen(k, t.content); } };
 function seite(html) {
   if (!$('#kopf')) app.innerHTML = '<div id="kopf"></div>';
@@ -1294,6 +1294,80 @@ async function rzLohn(R) {
   const l = Ta.raetselTage({ raetsel: { ...S.players[ich]?.taler?.raetsel, [R.tag]: jetzt } }).at(-1);
   feiere(() => geldFenster(`<h2>${l.voll ? `${Ta.SERIE} Tage in Folge!` : 'Rätsel gelöst!'}</h2><p>Du bekommst ${taler(Ta.LOHN.raetsel + (l.voll ? Ta.LOHN.serie : 0))}</p><p class="klein">${l.voll ? 'Morgen beginnt eine neue Serie.' : `Tag ${(l.lauf - 1) % Ta.SERIE + 1} von ${Ta.SERIE} deiner Serie. Morgen kommt das nächste Rätsel.`}</p>`, 'Danke!'), 2600);
 }
+// ---------- Schach lernen (lernen.js, erst beim ersten Öffnen geladen) ----------
+let Le = null, ub = null, ubBrett = null, ubUhr = null, ubWdh = false;
+const lernStand = () => S.players[ich]?.lernen, tagen = n => n === 1 ? 'morgen' : `in ${n} Tagen`;
+function ubAus() { clearTimeout(ubUhr); ub = null; }
+function vLernen(was) {
+  if (!Le) { import('./lernen.js').then(m => { Le = m; if (ich && ansicht.startsWith('lernen')) render(); }, () => toast('Die Übungen lassen sich gerade nicht laden. Bist du online?')); return '<main id="lernen"><h1>Schach lernen</h1><p class="leer">Die Übungen werden geladen …</p></main>'; }
+  const l = lernStand(), x = was && Le.uebung(was), K = Le.KAPITEL.find(k => k.k === (x?.k || was)), balken = s => `<span class="balken"><i style="width:${s.da / s.alle * 100}%"></i></span>`;
+  if (x) { if (ub?.x.id !== x.id) ubNeu(x); return `<main id="ueben"><p><a href="#lernen-${K.k}">Zurück zu „${K.n}“</a></p><h1>${x.t}</h1><p class="uauf">${x.f} <b>Du spielst ${ub.ich === 'w' ? 'Weiß' : 'Schwarz'}.</b></p><div class="utisch"><div id="ubrett"></div><div><div id="utext" role="status"></div><div class="reihe links" id="uknopf"></div></div></div></main>`; }
+  if (K) return `<main id="lernen"><p><a href="#lernen">Zurück zur Übersicht</a></p><h1>${K.n}</h1><p>${K.x}</p><ol class="liste ueb">${K.l.map((q, i) => { const s = l?.[q.id]; return `<li><a href="#lernen-${q.id}"><i class="${s ? s.s > 0 ? 'da' : 'halb' : ''}">${s?.s > 0 ? '✓' : i + 1}</i><b>${q.t}</b><small>${s ? s.s > 0 ? 'Sicher' : 'Noch mal üben' : q.ziel ? 'Ausspielen' : ''}</small></a></li>`; }).join('')}</ol></main>`;
+  const dran = Le.faellig(l, store.now()), s = Le.stand(l), n = Le.naechste(l, '');
+  return `<main id="lernen"><p><a href="#spielen">Zurück</a></p><h1>Schach lernen</h1><p>Echte Stellungen mit Erklärung, von einfachen Mattbildern bis zum Endspiel. Jede Übung kommt in wachsenden Abständen wieder, damit sie hängen bleibt.</p>
+    ${dran.length ? `<div class="wbonus"><div><b>${dran.length === 1 ? 'Eine Wiederholung' : `${dran.length} Wiederholungen`}</b><small>Frisch sie auf, bevor du sie vergisst</small></div><button class="b voll" data-a="wiederholen">Starten</button></div>` : ''}
+    ${n ? `<div class="wbonus"><div><b>${s.da ? 'Weiter' : 'Los geht’s'}: ${n.t}</b><small>${Le.KAPITEL.find(k => k.k === n.k).n}</small></div><a class="b${dran.length ? '' : ' voll'}" href="#lernen-${n.id}">Üben</a></div>` : '<p><b>Du hast alles einmal geschafft. Stark!</b></p>'}
+    <h2>Kapitel</h2><ul class="liste kap">${Le.KAPITEL.map(k => { const q = Le.stand(l, k.l); return `<li><a href="#lernen-${k.k}"><b>${k.n}</b><small>${q.da === q.alle ? '✓ Geschafft' : `${q.da} von ${q.alle}`}</small>${balken(q)}</a></li>`; }).join('')}</ul>
+    <p class="klein">${s.da} von ${s.alle} Übungen geschafft, ${s.sicher} davon ohne Fehler und ohne gezeigte Lösung. Taler gibt es hier keine, dafür bessere Partien.</p></main>`;
+}
+akt.wiederholen = () => { const x = Le.faellig(lernStand(), store.now())[0]; if (x) { ubWdh = true; location.hash = 'lernen-' + x.id; } };
+function ubNeu(x) { clearTimeout(ubUhr); ub = { x, ich: x.fen.split(' ')[1], z: [], text: '', tipp: 0, fehler: false, hilfe: false, warte: false, fertig: false, falsch: false, pfeile: null }; }
+const ubStellung = () => { const c = new Chess(ub.x.fen); for (const z of ub.z) c.move({ from: z.slice(0, 2), to: z.slice(2, 4), promotion: z[4] }); return c; };
+const pfeil = (z, art) => [[z.slice(0, 2), z.slice(2, 4), art]];
+function ubBild() {
+  if (!$('#ueben') || !ubBrett || !ub) return;
+  const c = ubStellung(), l = ub.z.at(-1) || ub.x.letzter, frei = !ub.warte && !ub.fertig && !ub.falsch && c.turn() === ub.ich, zahl_ = Math.ceil(ub.z.length / 2);
+  ubBrett({ fen: c.fen(), flip: ub.ich === 'b', letzter: l ? [l.slice(0, 2), l.slice(2, 4)] : null, schach: c.inCheck() ? `${c.turn()}k` : null, matt: c.isCheckmate(), ende: c.isCheckmate(), zuege: frei ? c.moves({ verbose: true }) : [], still: ub.still, pfeile: ub.pfeile });
+  $('#utext').innerHTML = `${ub.text ? `<p class="${ub.fertig ? 'gut' : ub.falsch ? 'nein' : ''}">${ub.text}</p>` : ''}${ub.x.ziel && !ub.fertig ? `<p class="klein">Zug ${Math.min(zahl_ + +frei, ub.x.max)} von höchstens ${ub.x.max}</p>` : ''}`;
+  $('#uknopf').innerHTML = ub.fertig ? '<button class="b voll" data-a="ubweiter">Nächste Übung</button><button class="b" data-a="ubneu">Noch einmal</button>'
+    : ub.falsch ? `<button class="b voll" data-a="ubzurueck">${ub.ende ? 'Neu beginnen' : 'Noch einmal versuchen'}</button>`
+    : `<button class="b" data-a="ubtipp"${frei ? '' : ' disabled'}>${ub.tipp && ub.x.ziel !== 'remis' ? ub.x.ziel ? 'Guten Zug zeigen' : 'Lösung zeigen' : 'Tipp'}</button>${ub.x.ziel && ub.z.length ? `<button class="b" data-a="ubzug"${frei ? '' : ' disabled'}>Zug zurück</button><button class="b" data-a="ubneu">Von vorn</button>` : ''}`;
+}
+const ubNach = (U, f, ms) => { clearTimeout(ubUhr); ubUhr = setTimeout(() => { if (ub === U && $('#ueben')) f(); }, ms); };
+async function ubFertig(text) {
+  const U = ub, sauber = !U.fehler && !U.hilfe, alt = lernStand()?.[U.x.id], neu = Le.danach(alt, sauber, store.now()); U.fertig = true; U.warte = false; U.pfeile = null; ton(659, 880);
+  U.text = `<b>${text}</b> ${[].concat(U.x.w).at(-1)} <span class="klein">${neu ? `Kommt ${tagen(Le.ABSTAND[neu.s])} zur Wiederholung.` : ''}</span>`; ubBild();
+  if (neu) await tu({ [`players/${ich}/lernen/${U.x.id}`]: neu });
+}
+async function ubZug(zs) {
+  const U = ub, z = zs.length > 1 ? await umwandlung(zs) : zs[0]; if (ub !== U) return; if (!z || U.warte || U.fertig || U.falsch) return ubBild();
+  const u = z.from + z.to + (z.promotion || ''), vor = [...U.z], x = U.x; U.still = false; U.pfeile = null; U.z.push(u); ton(330);
+  if (x.ziel) return ubSpiel(U);
+  const i = vor.length, c = ubStellung();
+  if (u === x.z[i] || c.isCheckmate() || (!i && x.auch?.includes(u))) {
+    if (u !== x.z[i] && x.w.length > 1 && !c.isCheckmate()) U.x = { ...x, w: ['Das hält genauso. Spiel die Übung ruhig noch einmal, dann siehst du den üblichen Weg.'] };
+    if (i >= x.z.length - 1 || u !== x.z[i]) return ubFertig('Richtig!');
+    U.warte = true; U.tipp = 0; U.text = `<b>Richtig!</b> ${x.w[i / 2]}`; ubBild();
+    return ubNach(U, () => { const a = ubStellung().move({ from: x.z[i + 1].slice(0, 2), to: x.z[i + 1].slice(2, 4), promotion: x.z[i + 1][4] }); ton(440); U.z.push(x.z[i + 1]); U.warte = false; U.text += ` Der Gegner spielt: ${esc(inWort(a))}. <b>Du bist dran.</b>`; ubBild(); }, 1000);
+  }
+  U.warte = true; U.text = 'Mal sehen, was dann passiert …'; ubBild();
+  let p; try { p = await frageEngine({ moves: vor, zug: u, fen: x.fen }); } catch (e) { console.warn(e); } if (ub !== U || U.z.length !== i + 1) return;
+  const vz = U.ich === 'w' ? 1 : -1, a = p ? p.vorher.wert * vz : 0, b = p ? p.nachher.wert * vz : -300, zugT = esc(gross(inWort(z))), best = p?.nachher.best; U.warte = false; U.falsch = true; U.vor = vor;
+  if (p && chance(a) - chance(b) < .045 && a < 29000) { U.text = `${zugT} ist auch kein schlechter Zug. Hier suchen wir aber einen anderen.`; return ubBild(); }
+  if (b > 29000) { U.text = `${zugT} gewinnt auch. Es geht aber noch schneller.`; return ubBild(); }
+  U.fehler = true; let grund = '';
+  if (p) try { const f = new Chess(x.fen); vor.forEach(q => f.move({ from: q.slice(0, 2), to: q.slice(2, 4), promotion: q[4] })); grund = erklaere(f.fen(), { gespielt: u, besser: x.z[i], vorher: a, nachher: b }, best ? [best] : [], [x.z[i]]).schlecht; } catch (e) { console.warn(e); }
+  const r = best && !c.isGameOver() && c.move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] });
+  U.text = `<b>${zugT} ist es noch nicht.</b> ${esc(grund)}${r && !grund.includes(inWort(r)) && a > 29000 ? ` Der Gegner antwortet: ${esc(inWort(r))}.` : ''}`; if (r) U.pfeile = pfeil(best, 'schlecht'); ubBild();
+}
+async function ubSpiel(U) {
+  const pruef = () => { const c = ubStellung(), e = Le.ausgang(U.x, c, U.ich, Math.ceil(U.z.length / 2)); if (!e) return false; if (e[0]) ubFertig(e[1]); else { U.warte = false; U.falsch = U.ende = U.fehler = true; U.text = `<b>${e[1]}</b> ${U.x.w[0]}`; ubBild(); } return true; };
+  if (pruef()) return; U.warte = true; U.text = ''; ubBild(); const n = U.z.length, t0 = Date.now(); let a; try { a = (await frageEngine({ moves: U.z, stufe: 4, fen: U.x.fen })).zug; } catch (e) { console.warn(e); }
+  if (ub !== U || U.z.length !== n) return; if (!a) { U.z.pop(); U.warte = false; U.text = 'Der Computer antwortet gerade nicht. Zieh noch einmal.'; return ubBild(); }
+  ubNach(U, () => { ton(440); U.z.push(a); U.warte = false; if (!pruef()) ubBild(); }, Math.max(0, 500 - (Date.now() - t0)));
+}
+Object.assign(akt, {
+  ubneu() { const x = Le.uebung(ub.x.id); ubNeu(x); ub.still = true; ubBild(); },
+  ubzurueck() { if (ub.ende) return akt.ubneu(); ub.z = ub.vor; ub.falsch = false; ub.pfeile = null; ub.still = true; ub.text = ''; ubBild(); },
+  ubzug() { ub.z.splice(-2); ub.hilfe = true; ub.pfeile = null; ub.still = true; ub.text = ''; ubBild(); },
+  async ubtipp() {
+    const U = ub, x = U.x, i = U.z.length; if (!U.tipp || x.ziel === 'remis') { U.tipp = 1; // beim Remishalten irrt sich auch die Engine, dort hilft nur die Regel
+      const m = !x.ziel && ubStellung().moves({ verbose: true }).find(q => q.lan === x.z[i]); U.text = i && m ? `Tipp: Zieh ${{ p: 'einen Bauern', k: 'den König', q: 'die Dame', r: 'einen Turm', b: 'einen Läufer', n: 'einen Springer' }[m.piece]}.` : `Tipp: ${x.tipp}`; return ubBild(); }
+    U.hilfe = true; let z = x.z[i]; if (x.ziel) { U.warte = true; U.text = 'Ich rechne kurz …'; ubBild(); try { z = (await frageEngine({ moves: U.z, stufe: 4, fen: x.fen })).zug; } catch {} if (ub !== U || U.z.length !== i) return; U.warte = false; }
+    U.pfeile = z ? pfeil(z, 'gut') : null; U.text = 'Der grüne Pfeil zeigt einen guten Zug. Spiel ihn selbst.'; ubBild();
+  },
+  ubweiter() { const l = lernStand(), d = ubWdh ? Le.faellig(l, store.now()).find(x => x.id !== ub.x.id) : null, n = d || Le.naechste(l, ub.x.id); if (!d) { if (ubWdh) { ubWdh = false; toast('Alle Wiederholungen geschafft!'); return void (location.hash = 'lernen'); } } location.hash = n ? 'lernen-' + n.id : 'lernen'; },
+});
 // ---------- Feste: nur an bestimmten Tagen im Jahr (feste.js) ----------
 const keksHeute = () => Fe.kekse(S.players[ich]?.taler, ich).find(x => x.tag === tagVon(store.now()));
 function festKarte() {
@@ -1322,7 +1396,7 @@ function vSpielen() {
   const ges = gesucht();
   const leute = aktive().filter(p => p !== ich).sort((a, b) => online(b) - online(a) || elo(b) - elo(a));
   return `<main class="zwei"><section>${festKarte()}
-    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b" data-a="bot">${bot?.status === 'live' ? 'Bot: weiter' : 'Gegen Bot'}</button><button class="b" data-a="spass">Spaßpartie</button><button class="b" data-a="eintragen" data-v="">Eintragen</button></div>
+    <div class="haupt"><button class="b voll gross" data-a="fordern" data-v="">Herausfordern</button><button class="b" data-a="bot">${bot?.status === 'live' ? 'Bot: weiter' : 'Gegen Bot'}</button><a class="b" href="#lernen">Lernen</a><button class="b" data-a="spass">Spaßpartie</button><button class="b" data-a="eintragen" data-v="">Eintragen</button></div>
     ${zuTun ? `<ul class="liste">${zuTun}</ul>` : ''}${m.length ? `<h2>Deine Partien</h2><div class="karten">${m.map(([id, g]) => `<a class="karte${g.turn === ich ? ' dran' : ''}" href="#spiel-${esc(id)}">${miniBrett(g.modus === 'nebel' ? Mo.nebelFen(partie(g).c.fen(), farbe(g, ich)) : partie(g).c.fen(), g.b === ich)}<div><b>${nm(gegner(g))}</b><span class="stat">${g.turn === ich ? 'Du bist dran' : 'Wartet auf Zug'}</span><small>${g.modus ? `${modusName(g)}, ` : ''}Zug ${Math.floor(g.n / 2) + 1}, ${g.tc && g.n > 1 ? wann(g.last) : frist(g)}</small>${ungelesen(id) ? `<span class="neuchat">${ungelesen(id) === 1 ? 'Neue Nachricht' : `${ungelesen(id)} neue Nachrichten`}</span>` : ''}</div></a>`).join('')}</div>` : ''}
     ${tagwerk()}${hinweise()}
     ${wart ? `<h2>Wartet auf andere</h2><ul class="liste">${wart}</ul>` : ''}
@@ -1757,13 +1831,15 @@ function render() {
     if ($('#spiel')) { setBrett = zweiDrei(brett($('#brett'), ziehe, Fx)); schau(); wachHalten(); spielBild(); dreiEinladen(); }
   } else if (h === 'chat' && !neu && $('#chat')) { chatBild(''); kopfNeu(); $('.chatkopf .b').textContent = merke.get('chatstumm') === 'ja' ? 'Hinweise einschalten' : 'Stumm schalten'; return schau(); // Schreibfeld in Ruhe lassen
   } else if (h === 'raetsel' && !neu && $('#raetsel') && rz.tag === Ta.tagVon(store.now())) { kopfNeu(); rzBild(); return schau(); // laufende Züge nicht unterbrechen
+  } else if (ub && h === 'lernen-' + ub.x.id && !neu && $('#ueben')) { kopfNeu(); ubBild(); return schau(); // laufende Übung nicht unterbrechen
   } else if (h === 'zauberschach' && !neu && $('#zauber')) { kopfNeu(); zauberBild(); return schau(); // Vorschau weiterlaufen lassen
   } else {
     offen = null; drei = null;
     const y = scrollY;
-    seite(m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'einstellungen' ? vEinstellungen() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'aufgaben' ? vAufgaben() : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
+    seite(m ? vSpieler(m[2]) : h === 'rangliste' ? vThron() : h === 'elo' ? vRang() : h === 'turnier' ? vTurnier() : h === 'einstellungen' ? vEinstellungen() : h === 'partien' ? vPartien() : h === 'design' ? vDesign() : h === 'abstimmung' ? vAbstimmung() : h === 'raetsel' ? vRaetsel() : h === 'laden' ? vLaden() : h === 'aufgaben' ? vAufgaben() : /^lernen(-|$)/.test(h) ? vLernen(h.slice(7)) : h === 'auszug' ? vAuszug() : h === 'zauberschach' ? vZauber() : h === 'konten' && S.admin === ich ? vKonten() : h === 'pass' ? vPass() : h === 'ideen' ? vIdeen() : h === 'chat' ? vChat() : vSpielen());
     if (h === 'chat') chatBild('', true);
     if (h === 'raetsel') { rzBrett = brett($('#rbrett'), rzZug, Fx); rz.still = true; rzBild(); }
+    if ($('#ueben')) { ubBrett = brett($('#ubrett'), ubZug, Fx); ub.still = true; ubBild(); } else if (ub) ubAus();
     if (h === 'zauberschach') zauberRuhe();
     if ($('#probe')) { probe = brett($('#probe'), () => {}, Fx); probe(PROBE[0]); }
     if (!neu && scrollY !== y) scrollTo(0, y);

@@ -1,6 +1,7 @@
 // Neuigkeiten für alle. Jede Version (CACHE in sw.js) bekommt hier einen Eintrag, neueste zuerst; ein Test prüft das.
 // [Version, Zeitpunkt, Titel, Punkte]; ein Punkt mit „!“ am Anfang erscheint nur beim Verwalter.
 export const NEUES = [
+  [66, '2027-01-02T10:29Z', 'Schach lernen', ['Neu auf der Startseite: „Lernen“ mit über 100 Übungen, von Mattbildern über Fallen und Abwehr bis zum Endspiel. Bei Fehlern siehst du, was der Gegner antworten würde']],
   [65, '2027-01-01T15:02Z', 'Höhere Wetten', ['Du kannst jetzt bis zu 100 Taler auf eine Partie setzen.']],
   [64, '2027-01-01T11:43Z', 'Frohes neues Jahr!', ['Bis 8. Januar liegt jeden Tag ein Glückskeks mit Talern auf der Startseite.', 'Im Laden gibt es so lange zwei Profilbilder, zwei Titel und einen Rahmen, danach sind sie weg. Was du kaufst, behältst du.']],
   [63, '2027-01-01T06:00Z', 'Schneller und aufgeräumt', ['Die App ist beim Öffnen sofort da und reagiert flüssiger.', 'Alle Einstellungen an einer Stelle: oben rechts auf dein Bild, dann „Einstellungen“.', 'Nach deinem Zug bringt dich ein Knopf direkt zur nächsten Partie, in der du dran bist.', 'Ein Zug ohne Internet geht nicht mehr verloren.']],
